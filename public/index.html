@@ -145,6 +145,22 @@
     min-height: 1em;
   }
 
+  .mode-picker { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  .mode-btn {
+    text-align: left;
+    background: #fffdf6;
+    border: 2px solid #b6a374;
+    border-radius: 6px;
+    padding: 10px 14px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .mode-btn .mode-title { font-family: var(--font-display); font-size: 1.1rem; color: var(--wax); }
+  .mode-btn .mode-desc { font-family: var(--font-body); font-size: 0.82rem; color: #5a4a30; }
+  .mode-btn.selected { border-color: var(--wax); background: #f3e8c9; box-shadow: 0 0 0 1px var(--wax); }
+
   .game-wrap { width: 100%; max-width: 980px; flex-direction: column; align-items: center; }
   .game-wrap.active { display: flex; }
 
@@ -234,6 +250,52 @@
   .watch-score-chip .num { font-size: 1.3rem; color: var(--gold-bright); display: block; }
   .watch-score-chip .lbl { font-size: 0.58rem; letter-spacing: 1px; text-transform: uppercase; color: rgba(232,220,192,0.7); }
 
+  .scoreboard-col { width: 320px; }
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 0;
+    border-bottom: 1px dashed #cbb989;
+  }
+  .score-row:last-child { border-bottom: none; }
+  .score-row .score-name { font-family: var(--font-utility); font-size: 0.78rem; flex: 1 1 90px; }
+  .score-row .badge {
+    cursor: pointer;
+    font-size: 0.95rem;
+    background: #f3e8c9;
+    border: 1px solid #c7b184;
+    border-radius: 10px;
+    padding: 1px 6px;
+  }
+  .score-row .score-value { font-family: var(--font-utility); font-weight: bold; color: var(--wax); font-size: 0.85rem; }
+  .score-row .bank-value { font-family: var(--font-utility); font-size: 0.7rem; color: #6b5a3a; }
+  .score-row .score-btns { display: flex; gap: 4px; }
+  .score-row .mini-btn {
+    font-family: var(--font-utility);
+    font-size: 0.68rem;
+    padding: 3px 6px;
+    border-radius: 3px;
+    border: 1px solid #b6a374;
+    background: #fffdf6;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .score-row .mini-btn:hover { background: #f3e8c9; }
+
+  .my-badges { display: flex; align-items: center; gap: 6px; font-size: 1.1rem; }
+  .swap-controls { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .swap-controls select {
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    padding: 6px 8px;
+    border: 1px solid #b6a374;
+    border-radius: 3px;
+    background: #fffdf6;
+    color: var(--ink);
+  }
+
   .controls { margin-top: 24px; display: flex; }
 
   .footer-note { font-family: var(--font-utility); font-size: 0.7rem; color: rgba(232,220,192,0.4); margin-top: 26px; text-align: center; }
@@ -289,6 +351,11 @@
   <div class="game-wrap hidden" id="gameWrap">
     <p class="player-bar">Playing as <strong id="playerLabel"></strong> &middot; <span class="code-tag">game <span id="codeLabel"></span></span></p>
     <p class="pause-banner hidden" id="pauseBanner">⏸ Paused by your teacher — hang tight!</p>
+    <div class="scoreboard my-score-panel hidden" id="myScorePanel">
+      <div class="score-chip"><span class="num" id="myScore">0</span><span class="lbl">Score</span></div>
+      <div class="score-chip"><span class="num" id="myBank">0</span><span class="lbl">Bank</span></div>
+      <span class="my-badges" id="myBadges"></span>
+    </div>
     <div class="scoreboard">
       <div class="score-chip"><span class="num" id="revealedCount">0</span><span class="lbl">Squares revealed</span></div>
       <div class="score-chip"><span class="num" id="remainingCount">0</span><span class="lbl">Squares left</span></div>
@@ -316,6 +383,18 @@
   <div class="card hidden" id="setupCard">
     <h2>Start a game</h2>
     <p class="hint">Create a game to get an 8-digit code. Share it with your class so they can join from this same page.</p>
+
+    <div class="mode-picker" id="modePicker">
+      <button class="mode-btn selected" id="modeManualBtn" data-mode="manual">
+        <span class="mode-title">🎯 Manual</span>
+        <span class="mode-desc">Students record their own points and act out effects themselves.</span>
+      </button>
+      <button class="mode-btn" id="modeAutoBtn" data-mode="automatic">
+        <span class="mode-title">⚙️ Automatic</span>
+        <span class="mode-desc">Points, bank, x2, bomb, shield &amp; mirror apply themselves. You control transfers and swaps from a live scoreboard.</span>
+      </button>
+    </div>
+
     <button class="action-btn" id="startBtn">⚓ Create New Game</button>
     <span class="back-link" id="backFromSetup">&larr; back</span>
   </div>
@@ -338,6 +417,17 @@
         <div class="panel">
           <h3>Players</h3>
           <div class="players-list" id="playersList"><span class="empty-note">Waiting for students to join…</span></div>
+        </div>
+      </div>
+      <div class="side-col scoreboard-col hidden" id="scoreboardCol">
+        <div class="panel">
+          <h3>Scoreboard</h3>
+          <div id="scoreboardList"><span class="empty-note">Waiting for students to join…</span></div>
+          <div class="swap-controls">
+            <select id="swapPlayerA"></select>
+            <select id="swapPlayerB"></select>
+            <button class="action-btn" id="swapBtn" style="margin-top: 8px;">🔄 Swap Scores</button>
+          </div>
         </div>
       </div>
       <div class="side-col outcomes-col">
@@ -610,6 +700,15 @@
     if (msg) setTimeout(() => { if (toastEl.textContent === msg) toastEl.textContent = ''; }, 3000);
   }
 
+  function renderMyScore(score, bank, shields, mirrors) {
+    document.getElementById('myScore').textContent = score;
+    document.getElementById('myBank').textContent = bank;
+    const badges = [];
+    if (shields > 0) badges.push(`🛡️${shields > 1 ? '×' + shields : ''}`);
+    if (mirrors > 0) badges.push(`🪞${mirrors > 1 ? '×' + mirrors : ''}`);
+    document.getElementById('myBadges').textContent = badges.join(' ');
+  }
+
   function claimSquare(index, tile) {
     if (studentPaused) { showToast('Flipping is paused right now.'); return; }
     if (tile.classList.contains('taken')) return;
@@ -648,6 +747,10 @@
       updateStudentScoreboard();
       setStudentPaused(!!data.paused);
 
+      const isAutomatic = data.mode === 'automatic';
+      document.getElementById('myScorePanel').classList.toggle('hidden', !isAutomatic);
+      if (isAutomatic) renderMyScore(data.score || 0, data.bank || 0, data.shields || 0, data.mirrors || 0);
+
       joinBtn.disabled = false;
       joinBtn.textContent = '⚓ Join Game';
       showOnly(gameWrap);
@@ -663,6 +766,9 @@
       applyStudentReveal(data.index);
       updateStudentScoreboard();
     },
+    score_update(data) {
+      renderMyScore(data.score, data.bank, data.shields, data.mirrors);
+    },
     pause_state(data) {
       setStudentPaused(!!data.paused);
     },
@@ -674,6 +780,7 @@
       studentRevealed = new Map();
       document.getElementById('playerName').value = '';
       document.getElementById('joinCode').value = '';
+      document.getElementById('myScorePanel').classList.add('hidden');
       errorMsg.textContent = 'This game has ended — ask your teacher for the new code and join again.';
       joinBtn.disabled = false;
       joinBtn.textContent = '⚓ Join Game';
@@ -688,9 +795,10 @@
   // ============================================================
   // TEACHER
   // ============================================================
-  let teacherPlayers = new Map();
+  let teacherPlayers = new Map(); // playerId -> { name, score, bank, shields, mirrors }
   let teacherHistory = new Map(); // "x,y" -> { x, y, entries: [{by, label, ts}], lastTs }
   let teacherFlipCount = 0;
+  let currentMode = 'manual';
 
   const startBtn = document.getElementById('startBtn');
   const newGameBtn = document.getElementById('newGameBtn');
@@ -700,6 +808,11 @@
   const wPlayerCountEl = document.getElementById('wPlayerCount');
   const playersListEl = document.getElementById('playersList');
   const activityFeedEl = document.getElementById('activityFeed');
+  const scoreboardColEl = document.getElementById('scoreboardCol');
+  const scoreboardListEl = document.getElementById('scoreboardList');
+  const swapPlayerAEl = document.getElementById('swapPlayerA');
+  const swapPlayerBEl = document.getElementById('swapPlayerB');
+  const swapBtn = document.getElementById('swapBtn');
 
   function setPauseButton(paused) {
     pauseBtn.textContent = paused ? '▶ Resume Flipping' : '⏸ Pause Flipping';
@@ -737,20 +850,81 @@
       playersListEl.innerHTML = `<span class="empty-note">Waiting for students to join…</span>`;
       return;
     }
-    playersListEl.innerHTML = [...teacherPlayers.values()].map(name => `<span class="player-chip">${name}</span>`).join('');
+    playersListEl.innerHTML = [...teacherPlayers.values()].map(p => `<span class="player-chip">${p.name}</span>`).join('');
   }
+
+  function renderScoreboard() {
+    if (currentMode !== 'automatic') return;
+
+    if (teacherPlayers.size === 0) {
+      scoreboardListEl.innerHTML = `<span class="empty-note">Waiting for students to join…</span>`;
+      swapPlayerAEl.innerHTML = '';
+      swapPlayerBEl.innerHTML = '';
+      return;
+    }
+
+    const entries = [...teacherPlayers.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
+
+    scoreboardListEl.innerHTML = entries.map(([playerId, p]) => {
+      const shieldBadge = p.shields > 0
+        ? `<span class="badge shield-badge" data-playerid="${playerId}" data-action="clear_shield" title="Click to remove a shield">🛡️${p.shields > 1 ? '×' + p.shields : ''}</span>`
+        : '';
+      const mirrorBadge = p.mirrors > 0
+        ? `<span class="badge mirror-badge" data-playerid="${playerId}" data-action="clear_mirror" title="Click to remove a mirror">🪞${p.mirrors > 1 ? '×' + p.mirrors : ''}</span>`
+        : '';
+      return `
+        <div class="score-row">
+          <span class="score-name">${p.name}</span>
+          ${shieldBadge}${mirrorBadge}
+          <span class="score-value">${p.score}</span>
+          <span class="bank-value">🏦${p.bank}</span>
+          <span class="score-btns">
+            <button class="mini-btn" data-playerid="${playerId}" data-action="zero">0</button>
+            <button class="mini-btn" data-playerid="${playerId}" data-action="plus">+2K</button>
+            <button class="mini-btn" data-playerid="${playerId}" data-action="minus">-2K</button>
+          </span>
+        </div>
+      `;
+    }).join('');
+
+    const options = entries.map(([playerId, p]) => `<option value="${playerId}">${p.name}</option>`).join('');
+    swapPlayerAEl.innerHTML = options;
+    swapPlayerBEl.innerHTML = options;
+  }
+
+  scoreboardListEl.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const playerId = el.dataset.playerid;
+    const action = el.dataset.action;
+    if (action === 'zero') wsSend({ type: 'set_score_zero', playerId });
+    else if (action === 'plus') wsSend({ type: 'adjust_score', playerId, amount: 2000 });
+    else if (action === 'minus') wsSend({ type: 'adjust_score', playerId, amount: -2000 });
+    else if (action === 'clear_shield') wsSend({ type: 'clear_shield', playerId });
+    else if (action === 'clear_mirror') wsSend({ type: 'clear_mirror', playerId });
+  });
+
+  swapBtn.addEventListener('click', () => {
+    const a = swapPlayerAEl.value;
+    const b = swapPlayerBEl.value;
+    if (!a || !b || a === b) return;
+    wsSend({ type: 'swap_scores', playerIdA: a, playerIdB: b });
+  });
 
   const teacherHandlers = {
     game_created(data) {
       teacherPlayers = new Map();
       teacherHistory = new Map();
       teacherFlipCount = 0;
+      currentMode = data.mode;
 
       codeDisplay.textContent = data.code;
       updateWatchScoreboard();
       renderPlayers();
       renderActivityFeed();
       setPauseButton(false);
+      scoreboardColEl.classList.toggle('hidden', currentMode !== 'automatic');
+      renderScoreboard();
 
       showOnly(dashboard);
     },
@@ -761,22 +935,45 @@
       updateWatchScoreboard();
     },
     player_joined(data) {
-      teacherPlayers.set(data.playerId, data.name);
+      teacherPlayers.set(data.playerId, {
+        name: data.name, score: data.score || 0, bank: data.bank || 0,
+        shields: data.shields || 0, mirrors: data.mirrors || 0
+      });
       renderPlayers();
+      renderScoreboard();
       updateWatchScoreboard();
     },
     player_left(data) {
       teacherPlayers.delete(data.playerId);
       renderPlayers();
+      renderScoreboard();
       updateWatchScoreboard();
+    },
+    player_update(data) {
+      teacherPlayers.set(data.playerId, {
+        name: data.name, score: data.score, bank: data.bank,
+        shields: data.shields, mirrors: data.mirrors
+      });
+      renderScoreboard();
     },
     pause_state(data) {
       setPauseButton(!!data.paused);
     }
   };
 
-  startBtn.addEventListener('click', () => wsSend({ type: 'create_game' }));
-  newGameBtn.addEventListener('click', () => wsSend({ type: 'create_game' }));
+  let selectedMode = 'manual';
+  const modeManualBtn = document.getElementById('modeManualBtn');
+  const modeAutoBtn = document.getElementById('modeAutoBtn');
+  [modeManualBtn, modeAutoBtn].forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedMode = btn.dataset.mode;
+      modeManualBtn.classList.toggle('selected', selectedMode === 'manual');
+      modeAutoBtn.classList.toggle('selected', selectedMode === 'automatic');
+    });
+  });
+
+  startBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode }));
+  newGameBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode }));
   pauseBtn.addEventListener('click', () => wsSend({ type: 'toggle_pause' }));
 </script>
 
