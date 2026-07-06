@@ -201,24 +201,9 @@
   .code-banner .code { font-family: var(--font-utility); font-size: 2rem; letter-spacing: 6px; color: var(--gold-bright); }
 
   .layout { display: flex; gap: 24px; width: 100%; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
-  .board-col { display: flex; flex-direction: column; align-items: center; }
-
-  .watch-grid { display: grid; gap: 8px; }
-  .watch-tile {
-    width: 100%; aspect-ratio: 1 / 1; max-width: 78px; min-width: 42px;
-    border-radius: 5px; display: flex; align-items: center; justify-content: center;
-    flex-direction: column; padding: 4px; text-align: center;
-    background: linear-gradient(160deg, var(--wood) 0%, var(--wood-dark) 100%);
-    box-shadow: inset 0 0 0 2px rgba(201,162,39,0.3), 0 4px 8px rgba(0,0,0,0.35);
-  }
-  .watch-tile .x-mark { font-family: var(--font-display); font-size: clamp(1.2rem, 3vw, 1.8rem); color: var(--gold); }
-  .watch-tile.revealed { background: #f3e8c9; color: var(--ink); box-shadow: inset 0 0 0 2px rgba(90,59,38,0.4); }
-  .watch-tile.revealed .icon { font-size: clamp(0.9rem, 3vw, 1.4rem); }
-  .watch-tile.revealed.points .icon { font-size: clamp(0.6rem, 2.2vw, 0.85rem); margin-bottom: 1px; }
-  .watch-tile.revealed .points-num { font-family: var(--font-utility); font-weight: 700; color: var(--wax); font-size: clamp(0.5rem, 2vw, 0.8rem); }
-  .watch-tile.revealed .by-tag { font-family: var(--font-utility); font-size: 0.42rem; color: rgba(42,36,25,0.6); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
   .side-col { display: flex; flex-direction: column; gap: 18px; width: 280px; max-width: 100%; }
+  .side-col.outcomes-col { width: 440px; }
   .panel { background: var(--parchment); color: var(--ink); border-radius: 4px; padding: 14px 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(90,59,38,0.3); }
   .panel h3 { font-family: var(--font-display); font-size: 1.15rem; color: var(--wax); margin: 0 0 10px; }
 
@@ -226,7 +211,7 @@
   .player-chip { font-family: var(--font-utility); font-size: 0.72rem; background: #f3e8c9; border: 1px solid #c7b184; border-radius: 12px; padding: 3px 10px; }
   .empty-note { font-family: var(--font-utility); font-size: 0.75rem; color: #8a7a55; }
 
-  .activity-feed { max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .activity-feed { max-height: 480px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
   .activity-item { font-size: 0.82rem; line-height: 1.3; border-bottom: 1px dashed #cbb989; padding-bottom: 6px; }
   .activity-item .who { color: var(--wax); font-weight: bold; }
   .activity-item .coord { font-family: var(--font-utility); font-size: 0.68rem; color: #6b5a3a; }
@@ -326,20 +311,23 @@
       <div class="lbl">Game code — give this to your class</div>
       <div class="code" id="codeDisplay"></div>
     </div>
+    <p class="hint" style="max-width: 480px; text-align: center; color: rgba(232,220,192,0.7); font-family: var(--font-utility); font-size: 0.8rem; margin-bottom: 18px;">
+      Each student gets their own shuffled board. Call out a coordinate for everyone to flip — their results will show up below, grouped by that square.
+    </p>
     <div class="watch-scoreboard">
-      <div class="watch-score-chip"><span class="num" id="wRevealedCount">0</span><span class="lbl">Revealed</span></div>
-      <div class="watch-score-chip"><span class="num" id="wRemainingCount">36</span><span class="lbl">Remaining</span></div>
+      <div class="watch-score-chip"><span class="num" id="wFlipCount">0</span><span class="lbl">Total Flips</span></div>
       <div class="watch-score-chip"><span class="num" id="wPlayerCount">0</span><span class="lbl">Players</span></div>
     </div>
     <div class="layout">
-      <div class="board-col"><div class="board-area"><div class="watch-grid" id="watchGrid"></div></div></div>
       <div class="side-col">
         <div class="panel">
           <h3>Players</h3>
           <div class="players-list" id="playersList"><span class="empty-note">Waiting for students to join…</span></div>
         </div>
+      </div>
+      <div class="side-col outcomes-col">
         <div class="panel">
-          <h3>Activity</h3>
+          <h3>Outcomes by Square</h3>
           <div class="activity-feed" id="activityFeed"><span class="empty-note">No squares flipped yet.</span></div>
         </div>
       </div>
@@ -534,11 +522,10 @@
     `).join('');
   }
 
-  function tileBackHtml(text, by) {
+  function tileBackHtml(text) {
     const points = isPointsSquare(text);
-    const byTag = by ? `<span class="by-tag">${by}</span>` : '';
-    if (points) return `<span class="icon">💰</span><span class="points-num">${pointsValue(text)}</span>${byTag}`;
-    return `<span class="icon">${iconFor(text)}</span>${byTag}`;
+    if (points) return `<span class="icon">💰</span><span class="points-num">${pointsValue(text)}</span>`;
+    return `<span class="icon">${iconFor(text)}</span>`;
   }
 
   function buildStudentBoard() {
@@ -579,16 +566,16 @@
     }
   }
 
-  function applyStudentReveal(index, by) {
+  function applyStudentReveal(index) {
     const tile = gridEl.querySelector(`.tile[data-index="${index}"]`);
     if (!tile || tile.classList.contains('flipped')) return;
     const text = studentSquares[index];
     const back = tile.querySelector('.tile-back');
     back.className = 'tile-face tile-back ' + (isPointsSquare(text) ? 'points' : 'symbol');
-    back.innerHTML = tileBackHtml(text, by);
+    back.innerHTML = tileBackHtml(text);
     tile.classList.add('flipped', 'taken');
     const { x, y } = indexToCoord(index);
-    tile.setAttribute('aria-label', `Square ${x}, ${y}: ${text}${by ? ' — claimed by ' + by : ''}`);
+    tile.setAttribute('aria-label', `Square ${x}, ${y}: ${text}`);
   }
 
   function updateStudentScoreboard() {
@@ -635,11 +622,6 @@
 
       buildStudentBoard();
       renderKey();
-
-      (data.revealed || []).forEach(r => {
-        studentRevealed.set(r.index, { by: r.by, ts: r.ts });
-        applyStudentReveal(r.index, r.by);
-      });
       updateStudentScoreboard();
 
       joinBtn.disabled = false;
@@ -653,12 +635,9 @@
     },
     revealed(data) {
       if (studentRevealed.has(data.index)) return;
-      studentRevealed.set(data.index, { by: data.by, ts: data.ts });
-      applyStudentReveal(data.index, data.by);
+      studentRevealed.set(data.index, { ts: data.ts });
+      applyStudentReveal(data.index);
       updateStudentScoreboard();
-    },
-    already_taken(data) {
-      showToast(`Too slow — ${data.by} already claimed that square.`);
     }
   };
 
@@ -669,70 +648,21 @@
   // ============================================================
   // TEACHER
   // ============================================================
-  let teacherSquares = [];
-  let teacherRevealed = new Map();
   let teacherPlayers = new Map();
   let teacherHistory = new Map(); // "x,y" -> { x, y, entries: [{by, label, ts}], lastTs }
+  let teacherFlipCount = 0;
 
   const startBtn = document.getElementById('startBtn');
   const newGameBtn = document.getElementById('newGameBtn');
-  const watchGridEl = document.getElementById('watchGrid');
   const codeDisplay = document.getElementById('codeDisplay');
-  const wRevealedCountEl = document.getElementById('wRevealedCount');
-  const wRemainingCountEl = document.getElementById('wRemainingCount');
+  const wFlipCountEl = document.getElementById('wFlipCount');
   const wPlayerCountEl = document.getElementById('wPlayerCount');
   const playersListEl = document.getElementById('playersList');
   const activityFeedEl = document.getElementById('activityFeed');
 
-  function buildWatchBoard() {
-    watchGridEl.innerHTML = '';
-    watchGridEl.style.gridTemplateColumns = `auto repeat(${GRID_COLS}, 1fr)`;
-    watchGridEl.style.gridTemplateRows = `repeat(${GRID_COLS}, 1fr) auto`;
-
-    for (let row = 0; row < GRID_COLS; row++) {
-      const y = GRID_COLS - 1 - row;
-      const yLabel = document.createElement('div');
-      yLabel.className = 'axis-label';
-      yLabel.textContent = y;
-      watchGridEl.appendChild(yLabel);
-
-      for (let x = 0; x < GRID_COLS; x++) {
-        const index = row * GRID_COLS + x;
-        const tile = document.createElement('div');
-        tile.className = 'watch-tile';
-        tile.dataset.index = index;
-        tile.innerHTML = `<span class="x-mark">X</span>`;
-        watchGridEl.appendChild(tile);
-      }
-    }
-
-    const corner = document.createElement('div');
-    corner.className = 'axis-label axis-corner';
-    watchGridEl.appendChild(corner);
-    for (let x = 0; x < GRID_COLS; x++) {
-      const label = document.createElement('div');
-      label.className = 'axis-label';
-      label.textContent = x;
-      watchGridEl.appendChild(label);
-    }
-  }
-
-  function applyWatchReveal(index, by) {
-    const tile = watchGridEl.querySelector(`.watch-tile[data-index="${index}"]`);
-    if (!tile || tile.classList.contains('revealed')) return;
-    const text = teacherSquares[index];
-    const points = isPointsSquare(text);
-    tile.classList.add('revealed');
-    if (points) tile.classList.add('points');
-    tile.innerHTML = points
-      ? `<span class="icon">💰</span><span class="points-num">${pointsValue(text)}</span><span class="by-tag">${by}</span>`
-      : `<span class="icon">${iconFor(text)}</span><span class="by-tag">${by}</span>`;
-  }
-
-  function addHistoryEntry(index, by, ts) {
-    const { x, y } = indexToCoord(index);
+  function addHistoryEntry(x, y, by, text, ts) {
     const key = `${x},${y}`;
-    const label = shortLabel(teacherSquares[index]);
+    const label = shortLabel(text);
     if (!teacherHistory.has(key)) teacherHistory.set(key, { x, y, entries: [], lastTs: ts });
     const group = teacherHistory.get(key);
     group.entries.push({ by, label, ts });
@@ -752,8 +682,7 @@
   }
 
   function updateWatchScoreboard() {
-    wRevealedCountEl.textContent = teacherRevealed.size;
-    wRemainingCountEl.textContent = TOTAL_SQUARES - teacherRevealed.size;
+    wFlipCountEl.textContent = teacherFlipCount;
     wPlayerCountEl.textContent = teacherPlayers.size;
   }
 
@@ -767,23 +696,20 @@
 
   const teacherHandlers = {
     game_created(data) {
-      teacherSquares = data.squares;
-      teacherRevealed = new Map();
       teacherPlayers = new Map();
+      teacherHistory = new Map();
+      teacherFlipCount = 0;
 
       codeDisplay.textContent = data.code;
-      buildWatchBoard();
       updateWatchScoreboard();
       renderPlayers();
       renderActivityFeed();
 
       showOnly(dashboard);
     },
-    revealed(data) {
-      if (teacherRevealed.has(data.index)) return;
-      teacherRevealed.set(data.index, { by: data.by, ts: data.ts });
-      applyWatchReveal(data.index, data.by);
-      addHistoryEntry(data.index, data.by, data.ts);
+    student_revealed(data) {
+      teacherFlipCount++;
+      addHistoryEntry(data.x, data.y, data.name, data.text, data.ts);
       renderActivityFeed();
       updateWatchScoreboard();
     },
