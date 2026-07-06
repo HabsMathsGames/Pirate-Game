@@ -58,12 +58,36 @@ function shuffle(arr) {
 }
 
 const GRID_COLS = 6;
+const TRANSFER_AMOUNT = 2000;
 
 function indexToCoord(i) {
   const x = i % GRID_COLS;
   const row = Math.floor(i / GRID_COLS);
   const y = (GRID_COLS - 1) - row;
   return { x, y };
+}
+
+function isPointsSquare(text) {
+  return /^\d+\s*points$/i.test(text.trim());
+}
+function pointsValue(text) {
+  const m = text.match(/\d+/);
+  return m ? parseInt(m[0], 10) : 0;
+}
+
+// Classifies a square for Automatic mode. "points"/"bank"/"x2"/"bomb"/
+// "shield"/"mirror" apply themselves automatically to the flipping student.
+// Everything else ("manual") needs the teacher to apply an effect via the
+// scoreboard controls, since it involves choosing another player.
+function classifySquare(text) {
+  if (isPointsSquare(text)) return { kind: 'points', amount: pointsValue(text) };
+  const t = text.toLowerCase();
+  if (t.includes('bank')) return { kind: 'bank' };
+  if (t.includes('x2') || t.includes('double')) return { kind: 'x2' };
+  if (t.includes('bomb')) return { kind: 'bomb' };
+  if (t.includes('shield')) return { kind: 'shield' };
+  if (t.includes('mirror')) return { kind: 'mirror' };
+  return { kind: 'manual' };
 }
 
 // code -> { players: Map<id, {name, squares, revealed: Map<index,{ts}>}>, sockets: Set<ws> }
@@ -84,6 +108,36 @@ function send(ws, obj) {
 function broadcastToTeachers(room, obj) {
   for (const s of room.sockets) {
     if (s.role === 'teacher') send(s, obj);
+  }
+}
+
+// Pushes a player's current automatic-mode stats to the teacher dashboard
+// (as part of the scoreboard) and to that student's own screen.
+function sendPlayerUpdate(room, playerId) {
+  const player = room.players.get(playerId);
+  if (!player) return;
+
+  broadcastToTeachers(room, {
+    type: 'player_update',
+    playerId,
+    name: player.name,
+    score: player.score,
+    bank: player.bank,
+    shields: player.shields,
+    mirrors: player.mirrors
+  });
+
+  for (const s of room.sockets) {
+    if (s.role === 'student' && s.playerId === playerId) {
+      send(s, {
+        type: 'score_update',
+        score: player.score,
+        bank: player.bank,
+        shields: player.shields,
+        mirrors: player.mirrors
+      });
+      break;
+    }
   }
 }
 
@@ -137,15 +191,17 @@ function handleMessage(ws, data) {
       }
 
       const code = generateCode();
+      const mode = data.mode === 'automatic' ? 'automatic' : 'manual';
       const room = {
         players: new Map(),
         sockets: new Set([ws]),
-        paused: false
+        paused: false,
+        mode
       };
       rooms.set(code, room);
       ws.roomCode = code;
       ws.role = 'teacher';
-      send(ws, { type: 'game_created', code });
+      send(ws, { type: 'game_created', code, mode });
       break;
     }
 
@@ -159,15 +215,25 @@ function handleMessage(ws, data) {
       const playerId = Math.random().toString(36).slice(2, 10);
       const squares = shuffle(SQUARES); // each student gets their own independent board
 
-      room.players.set(playerId, { name, squares, revealed: new Map() });
+      room.players.set(playerId, {
+        name, squares, revealed: new Map(),
+        score: 0, bank: 0, shields: 0, mirrors: 0
+      });
       room.sockets.add(ws);
       ws.roomCode = data.code;
       ws.role = 'student';
       ws.playerId = playerId;
       ws.playerName = name;
 
-      send(ws, { type: 'joined', code: data.code, squares, name, paused: room.paused });
-      broadcastToTeachers(room, { type: 'player_joined', name, playerId });
+      send(ws, {
+        type: 'joined', code: data.code, squares, name,
+        paused: room.paused, mode: room.mode,
+        score: 0, bank: 0, shields: 0, mirrors: 0
+      });
+      broadcastToTeachers(room, {
+        type: 'player_joined', name, playerId,
+        score: 0, bank: 0, shields: 0, mirrors: 0
+      });
       break;
     }
 
@@ -196,6 +262,22 @@ function handleMessage(ws, data) {
       player.revealed.set(idx, { ts });
       send(ws, { type: 'revealed', index: idx, ts });
 
+      const text = player.squares[idx];
+
+      if (room.mode === 'automatic') {
+        const cls = classifySquare(text);
+        switch (cls.kind) {
+          case 'points': player.score += cls.amount; break;
+          case 'bank': player.bank += player.score; player.score = 0; break;
+          case 'x2': player.score *= 2; break;
+          case 'bomb': player.score = 0; break;
+          case 'shield': player.shields += 1; break;
+          case 'mirror': player.mirrors += 1; break;
+          default: break; // 'manual' squares need teacher-applied effects
+        }
+        sendPlayerUpdate(room, ws.playerId);
+      }
+
       const { x, y } = indexToCoord(idx);
       broadcastToTeachers(room, {
         type: 'student_revealed',
@@ -203,7 +285,7 @@ function handleMessage(ws, data) {
         playerId: ws.playerId,
         index: idx,
         x, y,
-        text: player.squares[idx],
+        text,
         ts
       });
       break;
@@ -216,6 +298,61 @@ function handleMessage(ws, data) {
       for (const s of room.sockets) {
         send(s, { type: 'pause_state', paused: room.paused });
       }
+      break;
+    }
+
+    case 'set_score_zero': {
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      const player = room.players.get(data.playerId);
+      if (!player) return;
+      player.score = 0;
+      sendPlayerUpdate(room, data.playerId);
+      break;
+    }
+
+    case 'adjust_score': {
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      const player = room.players.get(data.playerId);
+      if (!player) return;
+      const delta = data.amount === -TRANSFER_AMOUNT ? -TRANSFER_AMOUNT : TRANSFER_AMOUNT;
+      player.score = Math.max(0, player.score + delta);
+      sendPlayerUpdate(room, data.playerId);
+      break;
+    }
+
+    case 'swap_scores': {
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      const a = room.players.get(data.playerIdA);
+      const b = room.players.get(data.playerIdB);
+      if (!a || !b || data.playerIdA === data.playerIdB) return;
+      const tmp = a.score;
+      a.score = b.score;
+      b.score = tmp;
+      sendPlayerUpdate(room, data.playerIdA);
+      sendPlayerUpdate(room, data.playerIdB);
+      break;
+    }
+
+    case 'clear_shield': {
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      const player = room.players.get(data.playerId);
+      if (!player || player.shields <= 0) return;
+      player.shields -= 1;
+      sendPlayerUpdate(room, data.playerId);
+      break;
+    }
+
+    case 'clear_mirror': {
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      const player = room.players.get(data.playerId);
+      if (!player || player.mirrors <= 0) return;
+      player.mirrors -= 1;
+      sendPlayerUpdate(room, data.playerId);
       break;
     }
 
