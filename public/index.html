@@ -241,10 +241,25 @@
   .footer-note { font-family: var(--font-utility); font-size: 0.7rem; color: rgba(232,220,192,0.4); margin-top: 26px; text-align: center; }
   .conn-status { font-family: var(--font-utility); font-size: 0.65rem; color: rgba(232,220,192,0.4); margin-top: 6px; text-align: center; }
 
+  .conn-banner {
+    font-family: var(--font-utility);
+    font-size: 0.75rem;
+    letter-spacing: 0.5px;
+    padding: 6px 14px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .conn-banner.status-connecting { background: rgba(201,162,39,0.2); color: var(--gold-bright); }
+  .conn-banner.status-connected { display: none; }
+  .conn-banner.status-error { background: rgba(127,35,33,0.9); color: #f7e6d0; }
+
   @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
 </style>
 </head>
 <body>
+
+  <p class="conn-banner" id="connBanner">connecting…</p>
 
   <h1 class="title">☠ X Marks the Spot ☠</h1>
   <p class="subtitle" id="pageSubtitle">a points-battle game for the classroom</p>
@@ -256,7 +271,6 @@
       <button class="big-btn" id="pickTeacher">🔭 I'm the Teacher</button>
       <button class="big-btn secondary" id="pickStudent">⚓ I'm a Student</button>
     </div>
-    <p class="conn-status" id="connStatus">connecting…</p>
   </div>
 
   <div class="card hidden" id="joinCard">
@@ -372,24 +386,80 @@
     return { x, y };
   }
 
-  // ---------------- single shared websocket ----------------
+  // ---------------- shared websocket, with reconnect + status banner ----------------
   const wsProtocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
-  const ws = new WebSocket(wsProtocol + location.host);
+  const wsUrl = wsProtocol + location.host;
+  let ws = null;
+  let wsReady = false;
   let currentRole = null; // 'teacher' | 'student'
+  let reconnectAttempt = 0;
+  let reconnectTimer = null;
 
-  const connStatus = document.getElementById('connStatus');
-  ws.onopen = () => { connStatus.textContent = 'connected'; };
-  ws.onclose = () => { connStatus.textContent = 'disconnected — refresh the page to reconnect'; };
-  ws.onerror = () => { connStatus.textContent = 'connection error'; };
+  const connBanner = document.getElementById('connBanner');
 
-  ws.onmessage = (event) => {
-    let data;
-    try { data = JSON.parse(event.data); } catch (e) { return; }
-    if (currentRole === 'teacher') teacherHandlers[data.type] && teacherHandlers[data.type](data);
-    if (currentRole === 'student') studentHandlers[data.type] && studentHandlers[data.type](data);
-  };
+  function setBanner(status, text) {
+    connBanner.className = 'conn-banner status-' + status;
+    connBanner.textContent = text;
+  }
 
-  function wsSend(obj) { ws.send(JSON.stringify(obj)); }
+  function setActionButtonsEnabled(enabled) {
+    ['startBtn', 'newGameBtn', 'joinBtn', 'pinSubmitBtn'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = !enabled;
+    });
+  }
+
+  function connectWS() {
+    setBanner('connecting', reconnectAttempt === 0 ? 'connecting…' : `reconnecting… (attempt ${reconnectAttempt})`);
+    setActionButtonsEnabled(false);
+
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      wsReady = true;
+      reconnectAttempt = 0;
+      setBanner('connected', 'connected');
+      setActionButtonsEnabled(true);
+    };
+
+    ws.onclose = () => {
+      wsReady = false;
+      setActionButtonsEnabled(false);
+      setBanner('error', 'Disconnected — trying to reconnect…');
+      reconnectAttempt++;
+      const delay = Math.min(1000 * reconnectAttempt, 8000);
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connectWS, delay);
+    };
+
+    ws.onerror = () => {
+      // onclose will also fire right after this and handle reconnect logic
+      setBanner('error', 'Connection error…');
+    };
+
+    ws.onmessage = (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch (e) { return; }
+      if (currentRole === 'teacher' && teacherHandlers[data.type]) teacherHandlers[data.type](data);
+      if (currentRole === 'student' && studentHandlers[data.type]) studentHandlers[data.type](data);
+    };
+  }
+
+  function wsSend(obj) {
+    if (!wsReady || !ws || ws.readyState !== WebSocket.OPEN) {
+      setBanner('error', 'Not connected yet — please wait a moment and try again.');
+      return false;
+    }
+    try {
+      ws.send(JSON.stringify(obj));
+      return true;
+    } catch (e) {
+      setBanner('error', 'Could not send — connection may have dropped.');
+      return false;
+    }
+  }
+
+  connectWS();
 
   // ---------------- navigation ----------------
   const roleCard = document.getElementById('roleCard');
@@ -534,7 +604,8 @@
   function claimSquare(index, tile) {
     if (tile.classList.contains('taken')) return;
     tile.classList.add('taken');
-    wsSend({ type: 'flip_square', index });
+    const sent = wsSend({ type: 'flip_square', index });
+    if (!sent) tile.classList.remove('taken');
   }
 
   function joinGame() {
@@ -547,7 +618,11 @@
 
     joinBtn.disabled = true;
     joinBtn.textContent = 'Joining…';
-    wsSend({ type: 'join_game', code, name });
+    const sent = wsSend({ type: 'join_game', code, name });
+    if (!sent) {
+      joinBtn.disabled = false;
+      joinBtn.textContent = '⚓ Join Game';
+    }
   }
 
   const studentHandlers = {
