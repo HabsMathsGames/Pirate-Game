@@ -193,6 +193,19 @@
 
   .toast { font-family: var(--font-utility); font-size: 0.8rem; color: var(--gold-bright); margin-top: 18px; min-height: 1.2em; text-align: center; }
 
+  .pause-banner {
+    font-family: var(--font-utility);
+    font-size: 0.8rem;
+    color: #f7e6d0;
+    background: rgba(127,35,33,0.9);
+    border-radius: 12px;
+    padding: 6px 16px;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  .coord-grid.paused .tile:not(.flipped) { opacity: 0.55; cursor: not-allowed; pointer-events: none; }
+
   .dashboard { width: 100%; max-width: 1180px; flex-direction: column; align-items: center; }
   .dashboard.active { display: flex; }
 
@@ -275,6 +288,7 @@
 
   <div class="game-wrap hidden" id="gameWrap">
     <p class="player-bar">Playing as <strong id="playerLabel"></strong> &middot; <span class="code-tag">game <span id="codeLabel"></span></span></p>
+    <p class="pause-banner hidden" id="pauseBanner">⏸ Paused by your teacher — hang tight!</p>
     <div class="scoreboard">
       <div class="score-chip"><span class="num" id="revealedCount">0</span><span class="lbl">Squares revealed</span></div>
       <div class="score-chip"><span class="num" id="remainingCount">0</span><span class="lbl">Squares left</span></div>
@@ -314,6 +328,7 @@
     <p class="hint" style="max-width: 480px; text-align: center; color: rgba(232,220,192,0.7); font-family: var(--font-utility); font-size: 0.8rem; margin-bottom: 18px;">
       Each student gets their own shuffled board. Call out a coordinate for everyone to flip — their results will show up below, grouped by that square.
     </p>
+    <button class="big-btn secondary" id="pauseBtn" style="margin-bottom: 18px;">⏸ Pause Flipping</button>
     <div class="watch-scoreboard">
       <div class="watch-score-chip"><span class="num" id="wFlipCount">0</span><span class="lbl">Total Flips</span></div>
       <div class="watch-score-chip"><span class="num" id="wPlayerCount">0</span><span class="lbl">Players</span></div>
@@ -391,7 +406,7 @@
   }
 
   function setActionButtonsEnabled(enabled) {
-    ['startBtn', 'newGameBtn', 'joinBtn', 'pinSubmitBtn'].forEach(id => {
+    ['startBtn', 'newGameBtn', 'joinBtn', 'pinSubmitBtn', 'pauseBtn'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.disabled = !enabled;
     });
@@ -508,6 +523,7 @@
   // ============================================================
   let studentSquares = [];
   let studentRevealed = new Map();
+  let studentPaused = false;
 
   const joinBtn = document.getElementById('joinBtn');
   const errorMsg = document.getElementById('errorMsg');
@@ -583,12 +599,19 @@
     remainingCountEl.textContent = TOTAL_SQUARES - studentRevealed.size;
   }
 
+  function setStudentPaused(paused) {
+    studentPaused = paused;
+    gridEl.classList.toggle('paused', paused);
+    document.getElementById('pauseBanner').classList.toggle('hidden', !paused);
+  }
+
   function showToast(msg) {
     toastEl.textContent = msg;
     if (msg) setTimeout(() => { if (toastEl.textContent === msg) toastEl.textContent = ''; }, 3000);
   }
 
   function claimSquare(index, tile) {
+    if (studentPaused) { showToast('Flipping is paused right now.'); return; }
     if (tile.classList.contains('taken')) return;
     tile.classList.add('taken');
     const sent = wsSend({ type: 'flip_square', index });
@@ -623,6 +646,7 @@
       buildStudentBoard();
       renderKey();
       updateStudentScoreboard();
+      setStudentPaused(!!data.paused);
 
       joinBtn.disabled = false;
       joinBtn.textContent = '⚓ Join Game';
@@ -638,6 +662,22 @@
       studentRevealed.set(data.index, { ts: data.ts });
       applyStudentReveal(data.index);
       updateStudentScoreboard();
+    },
+    pause_state(data) {
+      setStudentPaused(!!data.paused);
+    },
+    flip_rejected(data) {
+      if (data.reason === 'paused') showToast('Flipping is paused right now.');
+    },
+    game_ended() {
+      studentSquares = [];
+      studentRevealed = new Map();
+      document.getElementById('playerName').value = '';
+      document.getElementById('joinCode').value = '';
+      errorMsg.textContent = 'This game has ended — ask your teacher for the new code and join again.';
+      joinBtn.disabled = false;
+      joinBtn.textContent = '⚓ Join Game';
+      showOnly(joinCard);
     }
   };
 
@@ -654,11 +694,17 @@
 
   const startBtn = document.getElementById('startBtn');
   const newGameBtn = document.getElementById('newGameBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
   const codeDisplay = document.getElementById('codeDisplay');
   const wFlipCountEl = document.getElementById('wFlipCount');
   const wPlayerCountEl = document.getElementById('wPlayerCount');
   const playersListEl = document.getElementById('playersList');
   const activityFeedEl = document.getElementById('activityFeed');
+
+  function setPauseButton(paused) {
+    pauseBtn.textContent = paused ? '▶ Resume Flipping' : '⏸ Pause Flipping';
+    pauseBtn.classList.toggle('secondary', !paused);
+  }
 
   function addHistoryEntry(x, y, by, text, ts) {
     const key = `${x},${y}`;
@@ -704,6 +750,7 @@
       updateWatchScoreboard();
       renderPlayers();
       renderActivityFeed();
+      setPauseButton(false);
 
       showOnly(dashboard);
     },
@@ -722,11 +769,15 @@
       teacherPlayers.delete(data.playerId);
       renderPlayers();
       updateWatchScoreboard();
+    },
+    pause_state(data) {
+      setPauseButton(!!data.paused);
     }
   };
 
   startBtn.addEventListener('click', () => wsSend({ type: 'create_game' }));
   newGameBtn.addEventListener('click', () => wsSend({ type: 'create_game' }));
+  pauseBtn.addEventListener('click', () => wsSend({ type: 'toggle_pause' }));
 </script>
 
 </body>
