@@ -57,7 +57,16 @@ function shuffle(arr) {
   return a;
 }
 
-// code -> { squares, revealed: Map<index, {by, ts}>, players: Map<id, {name}>, sockets: Set<ws> }
+const GRID_COLS = 6;
+
+function indexToCoord(i) {
+  const x = i % GRID_COLS;
+  const row = Math.floor(i / GRID_COLS);
+  const y = (GRID_COLS - 1) - row;
+  return { x, y };
+}
+
+// code -> { players: Map<id, {name, squares, revealed: Map<index,{ts}>}>, sockets: Set<ws> }
 const rooms = new Map();
 
 function generateCode() {
@@ -72,9 +81,9 @@ function send(ws, obj) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
-function broadcastRoom(room, obj, exceptWs) {
+function broadcastToTeachers(room, obj) {
   for (const s of room.sockets) {
-    if (s !== exceptWs) send(s, obj);
+    if (s.role === 'teacher') send(s, obj);
   }
 }
 
@@ -118,17 +127,14 @@ function handleMessage(ws, data) {
 
     case 'create_game': {
       const code = generateCode();
-      const squares = shuffle(SQUARES);
       const room = {
-        squares,
-        revealed: new Map(),
         players: new Map(),
         sockets: new Set([ws])
       };
       rooms.set(code, room);
       ws.roomCode = code;
       ws.role = 'teacher';
-      send(ws, { type: 'game_created', code, squares });
+      send(ws, { type: 'game_created', code });
       break;
     }
 
@@ -140,35 +146,51 @@ function handleMessage(ws, data) {
       }
       const name = (data.name || 'Player').slice(0, 24);
       const playerId = Math.random().toString(36).slice(2, 10);
+      const squares = shuffle(SQUARES); // each student gets their own independent board
 
-      room.players.set(playerId, { name });
+      room.players.set(playerId, { name, squares, revealed: new Map() });
       room.sockets.add(ws);
       ws.roomCode = data.code;
       ws.role = 'student';
       ws.playerId = playerId;
       ws.playerName = name;
 
-      const revealedArr = [...room.revealed.entries()].map(([index, v]) => ({ index, by: v.by, ts: v.ts }));
-      send(ws, { type: 'joined', code: data.code, squares: room.squares, revealed: revealedArr, name });
-      broadcastRoom(room, { type: 'player_joined', name, playerId }, ws);
+      send(ws, { type: 'joined', code: data.code, squares, name });
+      broadcastToTeachers(room, { type: 'player_joined', name, playerId });
       break;
     }
 
     case 'flip_square': {
       const room = rooms.get(ws.roomCode);
       if (!room || ws.role !== 'student') return;
-      const idx = data.index;
-      if (typeof idx !== 'number' || idx < 0 || idx >= room.squares.length) return;
+      const player = room.players.get(ws.playerId);
+      if (!player) return;
 
-      if (room.revealed.has(idx)) {
-        const existing = room.revealed.get(idx);
-        send(ws, { type: 'already_taken', index: idx, by: existing.by });
+      const idx = data.index;
+      if (typeof idx !== 'number' || idx < 0 || idx >= player.squares.length) return;
+
+      if (player.revealed.has(idx)) {
+        // Same student re-clicking their own already-flipped square — just
+        // re-confirm it rather than treating it as an error.
+        const existing = player.revealed.get(idx);
+        send(ws, { type: 'revealed', index: idx, ts: existing.ts });
         return;
       }
 
-      const val = { by: ws.playerName || 'Unknown', ts: Date.now() };
-      room.revealed.set(idx, val);
-      broadcastRoom(room, { type: 'revealed', index: idx, by: val.by, ts: val.ts }, null);
+      const ts = Date.now();
+      player.revealed.set(idx, { ts });
+      send(ws, { type: 'revealed', index: idx, ts });
+
+      const { x, y } = indexToCoord(idx);
+      broadcastToTeachers(room, {
+        type: 'student_revealed',
+        name: player.name,
+        playerId: ws.playerId,
+        index: idx,
+        x, y,
+        text: player.squares[idx],
+        ts
+      });
       break;
     }
 
@@ -184,7 +206,7 @@ function handleDisconnect(ws) {
 
   if (ws.role === 'student' && ws.playerId) {
     room.players.delete(ws.playerId);
-    broadcastRoom(room, { type: 'player_left', name: ws.playerName, playerId: ws.playerId });
+    broadcastToTeachers(room, { type: 'player_left', name: ws.playerName, playerId: ws.playerId });
   }
 
   // If a room has no sockets left at all, clean it up after a short grace period
