@@ -126,10 +126,21 @@ function handleMessage(ws, data) {
   switch (data.type) {
 
     case 'create_game': {
+      // If this teacher socket already had a game running, tear it down first —
+      // otherwise old students keep broadcasting into the new room's data.
+      const oldRoom = rooms.get(ws.roomCode);
+      if (oldRoom && ws.role === 'teacher') {
+        for (const s of oldRoom.sockets) {
+          if (s !== ws) send(s, { type: 'game_ended' });
+        }
+        rooms.delete(ws.roomCode);
+      }
+
       const code = generateCode();
       const room = {
         players: new Map(),
-        sockets: new Set([ws])
+        sockets: new Set([ws]),
+        paused: false
       };
       rooms.set(code, room);
       ws.roomCode = code;
@@ -155,7 +166,7 @@ function handleMessage(ws, data) {
       ws.playerId = playerId;
       ws.playerName = name;
 
-      send(ws, { type: 'joined', code: data.code, squares, name });
+      send(ws, { type: 'joined', code: data.code, squares, name, paused: room.paused });
       broadcastToTeachers(room, { type: 'player_joined', name, playerId });
       break;
     }
@@ -163,6 +174,10 @@ function handleMessage(ws, data) {
     case 'flip_square': {
       const room = rooms.get(ws.roomCode);
       if (!room || ws.role !== 'student') return;
+      if (room.paused) {
+        send(ws, { type: 'flip_rejected', reason: 'paused' });
+        return;
+      }
       const player = room.players.get(ws.playerId);
       if (!player) return;
 
@@ -191,6 +206,16 @@ function handleMessage(ws, data) {
         text: player.squares[idx],
         ts
       });
+      break;
+    }
+
+    case 'toggle_pause': {
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher') return;
+      room.paused = !room.paused;
+      for (const s of room.sockets) {
+        send(s, { type: 'pause_state', paused: room.paused });
+      }
       break;
     }
 
