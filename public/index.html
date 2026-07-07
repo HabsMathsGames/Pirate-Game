@@ -387,11 +387,11 @@
     <div class="mode-picker" id="modePicker">
       <button class="mode-btn selected" id="modeManualBtn" data-mode="manual">
         <span class="mode-title">🎯 Manual</span>
-        <span class="mode-desc">Students record their own points and act out effects themselves.</span>
+        <span class="mode-desc">Scoring still runs behind the scenes for you, but students see no score display — they track their own points by hand.</span>
       </button>
       <button class="mode-btn" id="modeAutoBtn" data-mode="automatic">
         <span class="mode-title">⚙️ Automatic</span>
-        <span class="mode-desc">Points, bank, x2, bomb, shield &amp; mirror apply themselves. You control transfers and swaps from a live scoreboard.</span>
+        <span class="mode-desc">Students also see their own running score, bank, and shield/mirror badges live.</span>
       </button>
     </div>
 
@@ -419,7 +419,7 @@
           <div class="players-list" id="playersList"><span class="empty-note">Waiting for students to join…</span></div>
         </div>
       </div>
-      <div class="side-col scoreboard-col hidden" id="scoreboardCol">
+      <div class="side-col scoreboard-col" id="scoreboardCol">
         <div class="panel">
           <h3>Scoreboard</h3>
           <div id="scoreboardList"><span class="empty-note">Waiting for students to join…</span></div>
@@ -854,8 +854,6 @@
   }
 
   function renderScoreboard() {
-    if (currentMode !== 'automatic') return;
-
     if (teacherPlayers.size === 0) {
       scoreboardListEl.innerHTML = `<span class="empty-note">Waiting for students to join…</span>`;
       swapPlayerAEl.innerHTML = '';
@@ -923,7 +921,6 @@
       renderPlayers();
       renderActivityFeed();
       setPauseButton(false);
-      scoreboardColEl.classList.toggle('hidden', currentMode !== 'automatic');
       renderScoreboard();
 
       showOnly(dashboard);
