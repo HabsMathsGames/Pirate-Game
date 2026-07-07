@@ -18,7 +18,6 @@ const SQUARES = [
   "Swap scores with someone",
   "Choose next square",
   "Shield - Block a bad",
-  "Shield - Block a bad",
   "Mirror - Reflect a bad",
   "Bomb - Your score goes to 0",
   "x2 - Double your score",
@@ -32,6 +31,7 @@ const SQUARES = [
   "1000 Points",
   "1000 Points",
   "1000 Points",
+  "250 Points",
   "250 Points",
   "250 Points",
   "250 Points",
@@ -111,8 +111,9 @@ function broadcastToTeachers(room, obj) {
   }
 }
 
-// Pushes a player's current automatic-mode stats to the teacher dashboard
-// (as part of the scoreboard) and to that student's own screen.
+// Pushes a player's current stats to the teacher dashboard (always) and to
+// that student's own screen (only in Automatic mode — in Manual mode the
+// scoring still runs, but students track their own score by hand instead).
 function sendPlayerUpdate(room, playerId) {
   const player = room.players.get(playerId);
   if (!player) return;
@@ -126,6 +127,8 @@ function sendPlayerUpdate(room, playerId) {
     shields: player.shields,
     mirrors: player.mirrors
   });
+
+  if (room.mode !== 'automatic') return;
 
   for (const s of room.sockets) {
     if (s.role === 'student' && s.playerId === playerId) {
@@ -264,19 +267,17 @@ function handleMessage(ws, data) {
 
       const text = player.squares[idx];
 
-      if (room.mode === 'automatic') {
-        const cls = classifySquare(text);
-        switch (cls.kind) {
-          case 'points': player.score += cls.amount; break;
-          case 'bank': player.bank += player.score; player.score = 0; break;
-          case 'x2': player.score *= 2; break;
-          case 'bomb': player.score = 0; break;
-          case 'shield': player.shields += 1; break;
-          case 'mirror': player.mirrors += 1; break;
-          default: break; // 'manual' squares need teacher-applied effects
-        }
-        sendPlayerUpdate(room, ws.playerId);
+      const cls = classifySquare(text);
+      switch (cls.kind) {
+        case 'points': player.score += cls.amount; break;
+        case 'bank': player.bank += player.score; player.score = 0; break;
+        case 'x2': player.score *= 2; break;
+        case 'bomb': player.score = 0; break;
+        case 'shield': player.shields += 1; break;
+        case 'mirror': player.mirrors += 1; break;
+        default: break; // 'manual' squares need a teacher-applied effect
       }
+      sendPlayerUpdate(room, ws.playerId);
 
       const { x, y } = indexToCoord(idx);
       broadcastToTeachers(room, {
@@ -303,7 +304,7 @@ function handleMessage(ws, data) {
 
     case 'set_score_zero': {
       const room = rooms.get(ws.roomCode);
-      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      if (!room || ws.role !== 'teacher') return;
       const player = room.players.get(data.playerId);
       if (!player) return;
       player.score = 0;
@@ -313,7 +314,7 @@ function handleMessage(ws, data) {
 
     case 'adjust_score': {
       const room = rooms.get(ws.roomCode);
-      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      if (!room || ws.role !== 'teacher') return;
       const player = room.players.get(data.playerId);
       if (!player) return;
       const delta = data.amount === -TRANSFER_AMOUNT ? -TRANSFER_AMOUNT : TRANSFER_AMOUNT;
@@ -324,7 +325,7 @@ function handleMessage(ws, data) {
 
     case 'swap_scores': {
       const room = rooms.get(ws.roomCode);
-      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      if (!room || ws.role !== 'teacher') return;
       const a = room.players.get(data.playerIdA);
       const b = room.players.get(data.playerIdB);
       if (!a || !b || data.playerIdA === data.playerIdB) return;
@@ -338,7 +339,7 @@ function handleMessage(ws, data) {
 
     case 'clear_shield': {
       const room = rooms.get(ws.roomCode);
-      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      if (!room || ws.role !== 'teacher') return;
       const player = room.players.get(data.playerId);
       if (!player || player.shields <= 0) return;
       player.shields -= 1;
@@ -348,7 +349,7 @@ function handleMessage(ws, data) {
 
     case 'clear_mirror': {
       const room = rooms.get(ws.roomCode);
-      if (!room || ws.role !== 'teacher' || room.mode !== 'automatic') return;
+      if (!room || ws.role !== 'teacher') return;
       const player = room.players.get(data.playerId);
       if (!player || player.mirrors <= 0) return;
       player.mirrors -= 1;
