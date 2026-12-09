@@ -48,6 +48,16 @@ const SQUARES = [
   "Q - Question from the Teacher, First answer gets a bonus!"
 ];
 
+// Every board holds exactly these pieces. In "build" mode a student's layout
+// must use each of them once, so this sorted copy is used to check it.
+const SORTED_PIECES = SQUARES.slice().sort();
+function isValidBoard(arr) {
+  if (!Array.isArray(arr) || arr.length !== SQUARES.length) return false;
+  if (!arr.every(s => typeof s === 'string')) return false;
+  const sorted = arr.slice().sort();
+  return sorted.every((s, i) => s === SORTED_PIECES[i]);
+}
+
 function shuffle(arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -125,7 +135,8 @@ function sendPlayerUpdate(room, playerId) {
     score: player.score,
     bank: player.bank,
     shields: player.shields,
-    mirrors: player.mirrors
+    mirrors: player.mirrors,
+    ready: player.ready
   });
 
   if (room.mode !== 'automatic') return;
@@ -195,16 +206,21 @@ function handleMessage(ws, data) {
 
       const code = generateCode();
       const mode = data.mode === 'automatic' ? 'automatic' : 'manual';
+      // 'random': each student gets a shuffled board (the original game).
+      // 'build': each student arranges their own board, then locks it in.
+      // Build games start paused so nobody flips before the class is ready.
+      const boardSetup = data.boardSetup === 'build' ? 'build' : 'random';
       const room = {
         players: new Map(),
         sockets: new Set([ws]),
-        paused: false,
-        mode
+        paused: boardSetup === 'build',
+        mode,
+        boardSetup
       };
       rooms.set(code, room);
       ws.roomCode = code;
       ws.role = 'teacher';
-      send(ws, { type: 'game_created', code, mode });
+      send(ws, { type: 'game_created', code, mode, boardSetup, paused: room.paused });
       break;
     }
 
@@ -216,11 +232,15 @@ function handleMessage(ws, data) {
       }
       const name = (data.name || 'Player').slice(0, 24);
       const playerId = Math.random().toString(36).slice(2, 10);
-      const squares = shuffle(SQUARES); // each student gets their own independent board
+      // Each student gets their own independent board. In build mode it stays
+      // empty (null) until the student locks in their own layout.
+      const building = room.boardSetup === 'build';
+      const squares = building ? null : shuffle(SQUARES);
 
       room.players.set(playerId, {
         name, squares, revealed: new Map(),
-        score: 0, bank: 0, shields: 0, mirrors: 0
+        score: 0, bank: 0, shields: 0, mirrors: 0,
+        ready: !building
       });
       room.sockets.add(ws);
       ws.roomCode = data.code;
@@ -231,12 +251,33 @@ function handleMessage(ws, data) {
       send(ws, {
         type: 'joined', code: data.code, squares, name,
         paused: room.paused, mode: room.mode,
+        boardSetup: room.boardSetup,
+        pieces: building ? SQUARES : undefined,
         score: 0, bank: 0, shields: 0, mirrors: 0
       });
       broadcastToTeachers(room, {
         type: 'player_joined', name, playerId,
-        score: 0, bank: 0, shields: 0, mirrors: 0
+        score: 0, bank: 0, shields: 0, mirrors: 0,
+        ready: !building
       });
+      break;
+    }
+
+    case 'commit_board': {
+      // A student in a build game locks in their layout. It can't be changed
+      // afterwards, so only a complete board with exactly the right pieces is accepted.
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'student' || room.boardSetup !== 'build') return;
+      const player = room.players.get(ws.playerId);
+      if (!player || player.ready) return;
+      if (!isValidBoard(data.squares)) {
+        send(ws, { type: 'board_rejected', message: 'That board is missing pieces or has extras. Place every piece once.' });
+        return;
+      }
+      player.squares = data.squares.slice();
+      player.ready = true;
+      send(ws, { type: 'board_locked', squares: player.squares });
+      sendPlayerUpdate(room, ws.playerId);
       break;
     }
 
@@ -249,6 +290,10 @@ function handleMessage(ws, data) {
       }
       const player = room.players.get(ws.playerId);
       if (!player) return;
+      if (!player.squares) {
+        send(ws, { type: 'flip_rejected', reason: 'not_ready' });
+        return;
+      }
 
       const idx = data.index;
       if (typeof idx !== 'number' || idx < 0 || idx >= player.squares.length) return;

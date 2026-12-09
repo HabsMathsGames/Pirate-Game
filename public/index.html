@@ -315,6 +315,42 @@
   .conn-banner.status-error { background: rgba(127,35,33,0.9); color: #f7e6d0; }
 
   @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+
+  /* ---------- board builder (student, "build your own board" games) ---------- */
+  .picker-label { font-family: var(--font-utility); font-size: 0.72rem; letter-spacing: 1px; text-transform: uppercase; color: #6b5a3a; text-align: left; margin: 4px 0 8px; }
+  .builder { width: 100%; display: flex; flex-direction: column; align-items: center; }
+  .builder h2 { font-family: var(--font-display); color: var(--gold-bright); font-size: 1.6rem; margin: 0 0 4px; }
+  .builder .hint { font-family: var(--font-body); color: rgba(232,220,192,0.85); font-size: 0.95rem; text-align: center; max-width: 560px; margin: 0 0 16px; }
+  .builder-body { display: flex; gap: 24px; align-items: flex-start; justify-content: center; flex-wrap: wrap; width: 100%; }
+  .bgrid { display: grid; grid-template-columns: auto repeat(6, minmax(44px, 72px)); gap: 6px; }
+  .bcell { aspect-ratio: 1 / 1; border-radius: 6px; border: 2px dashed rgba(201,162,39,0.45); background: rgba(15,36,44,0.6); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; touch-action: none; user-select: none; font-family: var(--font-body); padding: 0; color: var(--ink); }
+  .bcell.filled { border: 0; background: #f3e8c9; box-shadow: inset 0 0 0 2px rgba(90,59,38,0.4), 0 4px 8px rgba(0,0,0,0.35); }
+  .bcell.over { outline: 3px solid var(--gold-bright); outline-offset: 1px; }
+  .bcell.sel, .piece.sel { outline: 3px solid var(--wax); outline-offset: 2px; }
+  .piece-icon { font-size: clamp(1.1rem, 4vw, 1.6rem); line-height: 1; }
+  .piece-pts { font-family: var(--font-utility); font-weight: 700; color: var(--wax); font-size: 0.72rem; line-height: 1.1; }
+  .tray { background: var(--parchment); color: var(--ink); border-radius: 4px; padding: 12px 14px; width: 300px; max-width: 100%; box-shadow: 0 8px 20px rgba(0,0,0,0.35); }
+  .tray.over { outline: 3px solid var(--gold-bright); }
+  .tray h3 { font-family: var(--font-display); color: var(--wax); font-size: 1.15rem; margin: 0 0 4px; }
+  .tray .tray-hint { font-size: 0.8rem; color: #5a4a30; margin: 0 0 10px; }
+  .tray-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .piece { display: flex; align-items: center; gap: 8px; background: #f3e8c9; border: 1px solid #c7b184; border-radius: 6px; padding: 6px 8px; min-height: 44px; cursor: grab; touch-action: none; user-select: none; font-family: var(--font-body); font-size: 0.85rem; color: var(--ink); text-align: left; }
+  .piece .piece-name { flex: 1; }
+  .piece .piece-count { font-family: var(--font-utility); font-size: 0.75rem; color: var(--wax); }
+  .piece.empty { opacity: 0.35; cursor: default; }
+  .builder-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; align-items: center; }
+  .builder-actions .action-btn { width: auto; padding: 12px 20px; margin: 0; }
+  .builder-actions .action-btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+  .placed-count { font-family: var(--font-utility); color: var(--gold-bright); font-size: 0.9rem; min-width: 120px; text-align: center; }
+  .drag-ghost { position: fixed; z-index: 100; pointer-events: none; width: 56px; height: 56px; border-radius: 6px; background: #f3e8c9; box-shadow: 0 10px 24px rgba(0,0,0,0.5); display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translate(-50%, -50%) rotate(-4deg); }
+  .confirm-back { position: fixed; inset: 0; z-index: 90; background: rgba(5,15,20,0.7); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .confirm-box { background: var(--parchment); color: var(--ink); border-radius: 6px; padding: 22px; max-width: 380px; text-align: center; box-shadow: 0 16px 40px rgba(0,0,0,0.5); }
+  .confirm-box h3 { font-family: var(--font-display); color: var(--wax); font-size: 1.4rem; margin: 0 0 8px; }
+  .confirm-box .builder-actions .action-btn.secondary { background: linear-gradient(180deg, var(--wood) 0%, var(--wood-dark) 100%); }
+  .tile-front .peek { position: absolute; top: 4px; right: 5px; font-size: 0.75rem; line-height: 1; opacity: 0.85; font-family: var(--font-utility); color: var(--parchment); }
+  .player-chip.ready { background: #dcebc8; border-color: #7fa25a; }
+  .player-chip.building { background: #f3e1c9; border-color: #c79a5a; }
+  .ready-note { font-family: var(--font-utility); font-size: 0.85rem; color: var(--gold-bright); margin: 0 0 14px; text-align: center; min-height: 1.2em; }
 </style>
 </head>
 <body>
@@ -350,6 +386,36 @@
 
   <div class="game-wrap hidden" id="gameWrap">
     <p class="player-bar">Playing as <strong id="playerLabel"></strong> &middot; <span class="code-tag">game <span id="codeLabel"></span></span></p>
+    <div class="builder hidden" id="builderWrap">
+      <h2>Build your treasure map</h2>
+      <p class="hint">Drag every piece onto the grid, or tap a piece and then tap a square. Move pieces around as much as you like. Once you lock your map in, it can't be changed for the rest of the game.</p>
+      <div class="builder-body">
+        <div class="bgrid" id="bgrid"></div>
+        <div class="tray" id="tray">
+          <h3>Pieces</h3>
+          <p class="tray-hint">Drag a piece back here to take it off the map.</p>
+          <div class="tray-list" id="trayList"></div>
+        </div>
+      </div>
+      <div class="builder-actions">
+        <button class="action-btn" id="fillRestBtn">🎲 Fill the rest for me</button>
+        <button class="action-btn" id="clearBoardBtn">Clear map</button>
+        <span class="placed-count" id="placedCount">0 / 36 placed</span>
+        <button class="action-btn" id="lockBoardBtn" disabled>🔒 Lock in my map</button>
+      </div>
+      <p class="error-msg" id="builderMsg"></p>
+    </div>
+    <div class="confirm-back hidden" id="lockConfirm" role="dialog" aria-modal="true" aria-labelledby="lockConfirmTitle">
+      <div class="confirm-box">
+        <h3 id="lockConfirmTitle">Lock in your map?</h3>
+        <p>You won't be able to move any pieces for the rest of the game.</p>
+        <div class="builder-actions">
+          <button class="action-btn secondary" id="lockCancelBtn">Keep editing</button>
+          <button class="action-btn" id="lockYesBtn">🔒 Lock it in</button>
+        </div>
+      </div>
+    </div>
+    <div id="playArea">
     <p class="pause-banner hidden" id="pauseBanner">⏸ Paused by your teacher — hang tight!</p>
     <div class="scoreboard my-score-panel hidden" id="myScorePanel">
       <div class="score-chip"><span class="num" id="myScore">0</span><span class="lbl">Score</span></div>
@@ -365,7 +431,8 @@
       <div class="key-panel"><h3>Key</h3><div id="keyList"></div></div>
     </div>
     <p class="toast" id="toast"></p>
-    <p class="footer-note">Tap a square to flip it. Squares picked by classmates appear instantly.</p>
+    <p class="footer-note" id="footerNote">Tap a square to flip it when your teacher calls its coordinate.</p>
+    </div>
   </div>
 
   <div class="card hidden" id="pinCard">
@@ -384,6 +451,7 @@
     <h2>Start a game</h2>
     <p class="hint">Create a game to get an 8-digit code. Share it with your class so they can join from this same page.</p>
 
+    <p class="picker-label">Scoring</p>
     <div class="mode-picker" id="modePicker">
       <button class="mode-btn selected" id="modeManualBtn" data-mode="manual">
         <span class="mode-title">🎯 Manual</span>
@@ -392,6 +460,18 @@
       <button class="mode-btn" id="modeAutoBtn" data-mode="automatic">
         <span class="mode-title">⚙️ Automatic</span>
         <span class="mode-desc">Students also see their own running score, bank, and shield/mirror badges live.</span>
+      </button>
+    </div>
+
+    <p class="picker-label">Boards</p>
+    <div class="mode-picker" id="boardPicker">
+      <button class="mode-btn selected" id="boardRandomBtn" data-board="random">
+        <span class="mode-title">🎲 Random boards</span>
+        <span class="mode-desc">Each student gets their own shuffled board straight away.</span>
+      </button>
+      <button class="mode-btn" id="boardBuildBtn" data-board="build">
+        <span class="mode-title">🗺️ Students build their own</span>
+        <span class="mode-desc">Students drag every piece onto an empty grid, then lock it in. Flipping stays paused until you start it, and you can see who's ready.</span>
       </button>
     </div>
 
@@ -404,13 +484,15 @@
       <div class="lbl">Game code — give this to your class</div>
       <div class="code" id="codeDisplay"></div>
     </div>
-    <p class="hint" style="max-width: 480px; text-align: center; color: rgba(232,220,192,0.7); font-family: var(--font-utility); font-size: 0.8rem; margin-bottom: 18px;">
+    <p class="hint" id="dashHint" style="max-width: 480px; text-align: center; color: rgba(232,220,192,0.7); font-family: var(--font-utility); font-size: 0.8rem; margin-bottom: 18px;">
       Each student gets their own shuffled board. Call out a coordinate for everyone to flip — their results will show up below, grouped by that square.
     </p>
+    <p class="ready-note hidden" id="readyNote"></p>
     <button class="big-btn secondary" id="pauseBtn" style="margin-bottom: 18px;">⏸ Pause Flipping</button>
     <div class="watch-scoreboard">
       <div class="watch-score-chip"><span class="num" id="wFlipCount">0</span><span class="lbl">Total Flips</span></div>
       <div class="watch-score-chip"><span class="num" id="wPlayerCount">0</span><span class="lbl">Players</span></div>
+      <div class="watch-score-chip hidden" id="wReadyChip"><span class="num" id="wReadyCount">0 / 0</span><span class="lbl">Boards locked</span></div>
     </div>
     <div class="layout">
       <div class="side-col">
@@ -471,6 +553,10 @@
     if (isPointsSquare(text)) return '💰';
     const s = specialFor(text);
     return s ? s.icon : '⚓';
+  }
+  // Names come from students, so escape them before putting them into HTML.
+  function esc(v) {
+    return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function indexToCoord(i) {
     const x = i % GRID_COLS;
@@ -621,6 +707,7 @@
   let studentSquares = [];
   let studentRevealed = new Map();
   let studentPaused = false;
+  let studentBoardSetup = 'random';
 
   const joinBtn = document.getElementById('joinBtn');
   const errorMsg = document.getElementById('errorMsg');
@@ -659,8 +746,11 @@
         tile.className = 'tile';
         tile.dataset.index = index;
         tile.setAttribute('aria-label', `Hidden square at coordinate ${x}, ${y}`);
+        // On a board the student built, show a small reminder of what's underneath.
+        const peekText = studentBoardSetup === 'build' ? studentSquares[index] : null;
+        const peek = peekText ? `<span class="peek">${isPointsSquare(peekText) ? pointsValue(peekText) : iconFor(peekText)}</span>` : '';
         tile.innerHTML = `
-          <span class="tile-face tile-front"><span class="x-mark">X</span></span>
+          <span class="tile-face tile-front">${peek}<span class="x-mark">X</span></span>
           <span class="tile-face tile-back"></span>
         `;
         tile.addEventListener('click', () => claimSquare(index, tile));
@@ -743,15 +833,13 @@
 
   const studentHandlers = {
     joined(data) {
-      studentSquares = data.squares;
       studentRevealed = new Map();
+      studentBoardSetup = data.boardSetup || 'random';
 
       document.getElementById('playerLabel').textContent = data.name;
       document.getElementById('codeLabel').textContent = data.code;
 
-      buildStudentBoard();
       renderKey();
-      updateStudentScoreboard();
       setStudentPaused(!!data.paused);
 
       const isAutomatic = data.mode === 'automatic';
@@ -760,7 +848,24 @@
 
       joinBtn.disabled = false;
       joinBtn.textContent = '⚓ Join Game';
+
+      if (data.squares) {
+        studentSquares = data.squares;
+        showPlayArea();
+      } else {
+        startBuilder(data.pieces || []);
+      }
       showOnly(gameWrap);
+    },
+    board_locked(data) {
+      studentSquares = data.squares;
+      closeLockConfirm();
+      showPlayArea();
+    },
+    board_rejected(data) {
+      closeLockConfirm();
+      builderMsgEl.textContent = data.message;
+      renderBuilder();
     },
     error(data) {
       errorMsg.textContent = data.message;
@@ -781,6 +886,7 @@
     },
     flip_rejected(data) {
       if (data.reason === 'paused') showToast('Flipping is paused right now.');
+      if (data.reason === 'not_ready') showToast('Lock in your map first.');
     },
     game_ended() {
       studentSquares = [];
@@ -788,12 +894,272 @@
       document.getElementById('playerName').value = '';
       document.getElementById('joinCode').value = '';
       document.getElementById('myScorePanel').classList.add('hidden');
+      closeLockConfirm();
+      builderWrapEl.classList.add('hidden');
+      playAreaEl.classList.remove('hidden');
       errorMsg.textContent = 'This game has ended — ask your teacher for the new code and join again.';
       joinBtn.disabled = false;
       joinBtn.textContent = '⚓ Join Game';
       showOnly(joinCard);
     }
   };
+
+  // ---------------- board builder ("students build their own" games) ----------------
+  const builderWrapEl = document.getElementById('builderWrap');
+  const playAreaEl = document.getElementById('playArea');
+  const bgridEl = document.getElementById('bgrid');
+  const trayEl = document.getElementById('tray');
+  const trayListEl = document.getElementById('trayList');
+  const placedCountEl = document.getElementById('placedCount');
+  const lockBoardBtn = document.getElementById('lockBoardBtn');
+  const builderMsgEl = document.getElementById('builderMsg');
+  const lockConfirmEl = document.getElementById('lockConfirm');
+
+  let builderPieces = [];   // every piece this board must hold
+  let builderTypes = [];    // the distinct pieces, in tray order
+  let builderBoard = [];    // index -> piece text, or null while empty
+  let builderSel = null;    // tap-to-place selection: { text, from: 'tray' | cell index }
+  let drag = null;
+
+  function showPlayArea() {
+    builderWrapEl.classList.add('hidden');
+    playAreaEl.classList.remove('hidden');
+    buildStudentBoard();
+    updateStudentScoreboard();
+  }
+
+  function pieceFaceHtml(text) {
+    return isPointsSquare(text)
+      ? `<span class="piece-icon">💰</span><span class="piece-pts">${pointsValue(text)}</span>`
+      : `<span class="piece-icon">${iconFor(text)}</span>`;
+  }
+  function pieceName(text) {
+    if (isPointsSquare(text)) return `${pointsValue(text)} points`;
+    const sp = specialFor(text);
+    return sp ? sp.short : text;
+  }
+
+  function trayCounts() {
+    const c = new Map();
+    builderPieces.forEach(t => c.set(t, (c.get(t) || 0) + 1));
+    builderBoard.forEach(t => { if (t) c.set(t, c.get(t) - 1); });
+    return c;
+  }
+
+  function startBuilder(pieces) {
+    builderPieces = pieces.slice();
+    // Points pieces first, biggest first, then the specials in board order.
+    const unique = [...new Set(pieces)];
+    builderTypes = [
+      ...unique.filter(isPointsSquare).sort((a, b) => pointsValue(b) - pointsValue(a)),
+      ...unique.filter(t => !isPointsSquare(t))
+    ];
+    builderBoard = new Array(pieces.length).fill(null);
+    builderSel = null;
+    builderMsgEl.textContent = '';
+
+    bgridEl.innerHTML = '';
+    for (let row = 0; row < GRID_COLS; row++) {
+      const y = GRID_COLS - 1 - row;
+      const yLabel = document.createElement('div');
+      yLabel.className = 'axis-label';
+      yLabel.textContent = y;
+      bgridEl.appendChild(yLabel);
+      for (let x = 0; x < GRID_COLS; x++) {
+        const cell = document.createElement('button');
+        cell.className = 'bcell';
+        cell.dataset.index = row * GRID_COLS + x;
+        bgridEl.appendChild(cell);
+      }
+    }
+    const corner = document.createElement('div');
+    corner.className = 'axis-label axis-corner';
+    bgridEl.appendChild(corner);
+    for (let x = 0; x < GRID_COLS; x++) {
+      const label = document.createElement('div');
+      label.className = 'axis-label';
+      label.textContent = x;
+      bgridEl.appendChild(label);
+    }
+
+    playAreaEl.classList.add('hidden');
+    builderWrapEl.classList.remove('hidden');
+    renderBuilder();
+  }
+
+  function renderBuilder() {
+    bgridEl.querySelectorAll('.bcell').forEach(cell => {
+      const i = +cell.dataset.index;
+      const t = builderBoard[i];
+      const { x, y } = indexToCoord(i);
+      cell.classList.toggle('filled', !!t);
+      cell.classList.toggle('sel', !!builderSel && builderSel.from === i);
+      cell.innerHTML = t ? pieceFaceHtml(t) : '';
+      cell.setAttribute('aria-label', t ? `${x}, ${y}: ${t}` : `Empty square ${x}, ${y}`);
+    });
+
+    const counts = trayCounts();
+    trayListEl.innerHTML = builderTypes.map((t, i) => {
+      const n = counts.get(t) || 0;
+      const sel = builderSel && builderSel.from === 'tray' && builderSel.text === t;
+      return `<button class="piece${n ? '' : ' empty'}${sel ? ' sel' : ''}" data-type="${i}" title="${esc(t)}" aria-label="${esc(t)}, ${n} left">
+        <span class="piece-icon">${isPointsSquare(t) ? '💰' : iconFor(t)}</span>
+        <span class="piece-name">${esc(pieceName(t))}</span>
+        <span class="piece-count">×${n}</span>
+      </button>`;
+    }).join('');
+
+    const placed = builderBoard.filter(Boolean).length;
+    placedCountEl.textContent = `${placed} / ${builderPieces.length} placed`;
+    lockBoardBtn.disabled = placed !== builderPieces.length;
+    lockBoardBtn.textContent = '🔒 Lock in my map';
+  }
+
+  // Moves a piece. Target is { cell: index } or { tray: true }.
+  function placeFrom(src, target) {
+    if (target.tray) {
+      if (typeof src.from === 'number') builderBoard[src.from] = null;
+      return;
+    }
+    const i = target.cell;
+    if (src.from === 'tray') {
+      if ((trayCounts().get(src.text) || 0) <= 0) return;
+      builderBoard[i] = src.text; // a piece already there goes back to the tray
+    } else if (typeof src.from === 'number' && src.from !== i) {
+      [builderBoard[i], builderBoard[src.from]] = [builderBoard[src.from], builderBoard[i]];
+    }
+  }
+
+  function handleTap(src) {
+    if (src.from === 'traybg' || src.from === 'tray') {
+      if (builderSel && typeof builderSel.from === 'number') { placeFrom(builderSel, { tray: true }); builderSel = null; }
+      else if (src.from === 'tray') {
+        const same = builderSel && builderSel.from === 'tray' && builderSel.text === src.text;
+        builderSel = same ? null : { text: src.text, from: 'tray' };
+      }
+      return;
+    }
+    const i = src.from;
+    if (builderSel) {
+      if (builderSel.from !== i) placeFrom(builderSel, { cell: i });
+      builderSel = null;
+    } else if (builderBoard[i]) {
+      builderSel = { text: builderBoard[i], from: i };
+    }
+  }
+
+  function sourceFromEvent(e) {
+    const piece = e.target.closest('.piece');
+    if (piece) {
+      const t = builderTypes[+piece.dataset.type];
+      return (trayCounts().get(t) || 0) > 0 ? { text: t, from: 'tray' } : null;
+    }
+    const cell = e.target.closest('.bcell');
+    if (cell) { const i = +cell.dataset.index; return { text: builderBoard[i], from: i }; }
+    if (e.target.closest('#tray')) return { from: 'traybg' };
+    return null;
+  }
+
+  function dropTargetAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    const cell = el.closest('.bcell');
+    if (cell && bgridEl.contains(cell)) return { cell: +cell.dataset.index, el: cell };
+    if (el.closest('#tray')) return { tray: true, el: trayEl };
+    return null;
+  }
+
+  function clearDropHighlight() {
+    document.querySelectorAll('.bcell.over, .tray.over').forEach(el => el.classList.remove('over'));
+  }
+
+  function onBuilderPointerDown(e) {
+    if (e.button > 0) return;
+    const src = sourceFromEvent(e);
+    if (!src) return;
+    e.preventDefault();
+    drag = { src, x: e.clientX, y: e.clientY, moved: false, ghost: null };
+  }
+  bgridEl.addEventListener('pointerdown', onBuilderPointerDown);
+  trayEl.addEventListener('pointerdown', onBuilderPointerDown);
+
+  document.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8 || !drag.src.text) return;
+      drag.moved = true;
+      drag.ghost = document.createElement('div');
+      drag.ghost.className = 'drag-ghost';
+      drag.ghost.innerHTML = pieceFaceHtml(drag.src.text);
+      document.body.appendChild(drag.ghost);
+    }
+    drag.ghost.style.left = e.clientX + 'px';
+    drag.ghost.style.top = e.clientY + 'px';
+    clearDropHighlight();
+    const t = dropTargetAt(e.clientX, e.clientY);
+    if (t) t.el.classList.add('over');
+  });
+
+  function endDrag(e, cancelled) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    clearDropHighlight();
+    if (d.ghost) d.ghost.remove();
+    if (cancelled) return;
+    if (d.moved) {
+      const t = dropTargetAt(e.clientX, e.clientY);
+      if (t) placeFrom(d.src, t);
+      builderSel = null;
+    } else {
+      handleTap(d.src);
+    }
+    builderMsgEl.textContent = '';
+    renderBuilder();
+  }
+  document.addEventListener('pointerup', e => endDrag(e, false));
+  document.addEventListener('pointercancel', e => endDrag(e, true));
+
+  // Keyboard users: Enter/Space on a piece or square works like a tap.
+  function onBuilderKeyClick(e) {
+    if (e.detail !== 0) return; // real pointer clicks are handled above
+    const src = sourceFromEvent(e);
+    if (!src) return;
+    handleTap(src);
+    renderBuilder();
+  }
+  bgridEl.addEventListener('click', onBuilderKeyClick);
+  trayEl.addEventListener('click', onBuilderKeyClick);
+
+  document.getElementById('fillRestBtn').addEventListener('click', () => {
+    const left = [];
+    trayCounts().forEach((n, t) => { for (let k = 0; k < n; k++) left.push(t); });
+    for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
+    builderBoard = builderBoard.map(t => t || left.pop() || null);
+    builderSel = null;
+    renderBuilder();
+  });
+  document.getElementById('clearBoardBtn').addEventListener('click', () => {
+    builderBoard = builderBoard.map(() => null);
+    builderSel = null;
+    renderBuilder();
+  });
+
+  function closeLockConfirm() { lockConfirmEl.classList.add('hidden'); }
+  lockBoardBtn.addEventListener('click', () => {
+    if (builderBoard.some(t => !t)) return;
+    lockConfirmEl.classList.remove('hidden');
+    document.getElementById('lockYesBtn').focus();
+  });
+  document.getElementById('lockCancelBtn').addEventListener('click', closeLockConfirm);
+  document.getElementById('lockYesBtn').addEventListener('click', () => {
+    closeLockConfirm();
+    if (wsSend({ type: 'commit_board', squares: builderBoard })) {
+      lockBoardBtn.disabled = true;
+      lockBoardBtn.textContent = 'Locking…';
+    }
+  });
+  lockConfirmEl.addEventListener('keydown', e => { if (e.key === 'Escape') closeLockConfirm(); });
 
   joinBtn.addEventListener('click', joinGame);
   document.getElementById('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(); });
@@ -806,6 +1172,7 @@
   let teacherHistory = new Map(); // "x,y" -> { x, y, entries: [{by, label, ts}], lastTs }
   let teacherFlipCount = 0;
   let currentMode = 'manual';
+  let currentBoardSetup = 'random';
 
   const startBtn = document.getElementById('startBtn');
   const newGameBtn = document.getElementById('newGameBtn');
@@ -821,8 +1188,11 @@
   const swapPlayerBEl = document.getElementById('swapPlayerB');
   const swapBtn = document.getElementById('swapBtn');
 
+  let teacherPaused = false;
   function setPauseButton(paused) {
-    pauseBtn.textContent = paused ? '▶ Resume Flipping' : '⏸ Pause Flipping';
+    teacherPaused = paused;
+    const notStarted = currentBoardSetup === 'build' && teacherFlipCount === 0;
+    pauseBtn.textContent = paused ? (notStarted ? '▶ Start Flipping' : '▶ Resume Flipping') : '⏸ Pause Flipping';
     pauseBtn.classList.toggle('secondary', !paused);
   }
 
@@ -842,7 +1212,7 @@
     }
     const groups = [...teacherHistory.values()].sort((a, b) => b.lastTs - a.lastTs);
     activityFeedEl.innerHTML = groups.map(g => {
-      const parts = g.entries.map(e => `${e.by}-${e.label}`).join(', ');
+      const parts = g.entries.map(e => `${esc(e.by)}-${esc(e.label)}`).join(', ');
       return `<div class="activity-item"><span class="coord">(${g.x}, ${g.y})</span>: ${parts}</div>`;
     }).join('');
   }
@@ -857,7 +1227,34 @@
       playersListEl.innerHTML = `<span class="empty-note">Waiting for students to join…</span>`;
       return;
     }
-    playersListEl.innerHTML = [...teacherPlayers.values()].map(p => `<span class="player-chip">${p.name}</span>`).join('');
+    const building = currentBoardSetup === 'build';
+    playersListEl.innerHTML = [...teacherPlayers.values()].map(p => {
+      if (!building) return `<span class="player-chip">${esc(p.name)}</span>`;
+      return p.ready
+        ? `<span class="player-chip ready" title="Board locked in">✅ ${esc(p.name)}</span>`
+        : `<span class="player-chip building" title="Still building their board">🛠️ ${esc(p.name)}</span>`;
+    }).join('');
+  }
+
+  // Build games: how many students have locked in their boards.
+  function renderReady() {
+    const building = currentBoardSetup === 'build';
+    const chip = document.getElementById('wReadyChip');
+    const note = document.getElementById('readyNote');
+    chip.classList.toggle('hidden', !building);
+    note.classList.toggle('hidden', !building);
+    if (!building) return;
+    const players = [...teacherPlayers.values()];
+    const ready = players.filter(p => p.ready).length;
+    document.getElementById('wReadyCount').textContent = `${ready} / ${players.length}`;
+    if (players.length === 0) note.textContent = 'Waiting for students to join and build their boards…';
+    else if (ready === players.length) note.textContent = teacherPaused
+      ? `All ${players.length} boards are locked in. Press ${teacherFlipCount === 0 ? 'Start' : 'Resume'} Flipping when you're ready.`
+      : `All ${players.length} boards are locked in.`;
+    else {
+      const waiting = players.filter(p => !p.ready).map(p => p.name);
+      note.textContent = `Still building (${waiting.length}): ${waiting.join(', ')}`;
+    }
   }
 
   function renderScoreboard() {
@@ -879,7 +1276,7 @@
         : '';
       return `
         <div class="score-row">
-          <span class="score-name">${p.name}</span>
+          <span class="score-name">${esc(p.name)}</span>
           ${shieldBadge}${mirrorBadge}
           <span class="score-value">${p.score}</span>
           <span class="bank-value">🏦${p.bank}</span>
@@ -892,7 +1289,7 @@
       `;
     }).join('');
 
-    const options = entries.map(([playerId, p]) => `<option value="${playerId}">${p.name}</option>`).join('');
+    const options = entries.map(([playerId, p]) => `<option value="${playerId}">${esc(p.name)}</option>`).join('');
     swapPlayerAEl.innerHTML = options;
     swapPlayerBEl.innerHTML = options;
   }
@@ -922,18 +1319,24 @@
       teacherHistory = new Map();
       teacherFlipCount = 0;
       currentMode = data.mode;
+      currentBoardSetup = data.boardSetup || 'random';
 
+      document.getElementById('dashHint').textContent = currentBoardSetup === 'build'
+        ? 'Students are building their own boards. Flipping stays paused until you start it — watch below to see who has locked in. Then call out a coordinate for everyone to flip.'
+        : 'Each student gets their own shuffled board. Call out a coordinate for everyone to flip — their results will show up below, grouped by that square.';
       codeDisplay.textContent = data.code;
       updateWatchScoreboard();
       renderPlayers();
       renderActivityFeed();
-      setPauseButton(false);
+      setPauseButton(!!data.paused);
       renderScoreboard();
+      renderReady();
 
       showOnly(dashboard);
     },
     student_revealed(data) {
       teacherFlipCount++;
+      if (teacherFlipCount === 1) setPauseButton(teacherPaused);
       addHistoryEntry(data.x, data.y, data.name, data.text, data.ts);
       renderActivityFeed();
       updateWatchScoreboard();
@@ -941,27 +1344,34 @@
     player_joined(data) {
       teacherPlayers.set(data.playerId, {
         name: data.name, score: data.score || 0, bank: data.bank || 0,
-        shields: data.shields || 0, mirrors: data.mirrors || 0
+        shields: data.shields || 0, mirrors: data.mirrors || 0,
+        ready: data.ready !== false
       });
       renderPlayers();
       renderScoreboard();
       updateWatchScoreboard();
+      renderReady();
     },
     player_left(data) {
       teacherPlayers.delete(data.playerId);
       renderPlayers();
       renderScoreboard();
       updateWatchScoreboard();
+      renderReady();
     },
     player_update(data) {
       teacherPlayers.set(data.playerId, {
         name: data.name, score: data.score, bank: data.bank,
-        shields: data.shields, mirrors: data.mirrors
+        shields: data.shields, mirrors: data.mirrors,
+        ready: data.ready !== false
       });
       renderScoreboard();
+      renderPlayers();
+      renderReady();
     },
     pause_state(data) {
       setPauseButton(!!data.paused);
+      renderReady();
     }
   };
 
@@ -976,8 +1386,19 @@
     });
   });
 
-  startBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode }));
-  newGameBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode }));
+  let selectedBoard = 'random';
+  const boardRandomBtn = document.getElementById('boardRandomBtn');
+  const boardBuildBtn = document.getElementById('boardBuildBtn');
+  [boardRandomBtn, boardBuildBtn].forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedBoard = btn.dataset.board;
+      boardRandomBtn.classList.toggle('selected', selectedBoard === 'random');
+      boardBuildBtn.classList.toggle('selected', selectedBoard === 'build');
+    });
+  });
+
+  startBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode, boardSetup: selectedBoard }));
+  newGameBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode, boardSetup: selectedBoard }));
   pauseBtn.addEventListener('click', () => wsSend({ type: 'toggle_pause' }));
 </script>
 
