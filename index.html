@@ -301,6 +301,9 @@
     border-radius: 10px;
     padding: 1px 6px;
   }
+  .lock-status { display: inline-block; font-size: 0.62rem; border-radius: 8px; padding: 1px 6px; margin-right: 6px; border: 1px solid; white-space: nowrap; }
+  .lock-status.locked { background: #dcebc8; border-color: #7fa25a; }
+  .lock-status.building { background: #f3e1c9; border-color: #c79a5a; }
   .score-row .score-value { font-family: var(--font-utility); font-weight: bold; color: var(--wax); font-size: 0.85rem; }
   .score-row .bank-value { font-family: var(--font-utility); font-size: 0.7rem; color: #6b5a3a; }
   .score-row .score-btns { display: flex; gap: 4px; }
@@ -1844,6 +1847,7 @@
     }
 
     const entries = [...teacherPlayers.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
+    const building = currentBoardSetup === 'build';
 
     scoreboardListEl.innerHTML = entries.map(([playerId, p]) => {
       const shieldBadge = p.shields > 0
@@ -1854,7 +1858,9 @@
         : '';
       return `
         <div class="score-row">
-          <span class="score-name">${esc(p.name)}</span>
+          <span class="score-name">${building ? (p.ready
+            ? '<span class="lock-status locked" title="Board locked in">🔒 Locked</span>'
+            : '<span class="lock-status building" title="Still building their board">🛠️ Building</span>') : ''}${esc(p.name)}</span>
           ${shieldBadge}${mirrorBadge}
           <span class="score-value">${p.score}</span>
           <span class="bank-value">🏦${p.bank}</span>
