@@ -503,6 +503,13 @@
   }
 
   function connectWS() {
+    // Opened by double-clicking the file: there is no server behind this page.
+    if (location.protocol === 'file:' || !location.host) {
+      setBanner('error', 'This page was opened as a file. Start the server (npm start) and open http://localhost:3000 instead.');
+      setActionButtonsEnabled(false);
+      return;
+    }
+
     setBanner('connecting', reconnectAttempt === 0 ? 'connecting…' : `reconnecting… (attempt ${reconnectAttempt})`);
     setActionButtonsEnabled(false);
 
