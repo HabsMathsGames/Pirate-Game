@@ -574,7 +574,7 @@
         </div>
       </div>
     </div>
-    <div class="controls"><button class="big-btn" id="newGameBtn">🔄 New Game (new code)</button></div>
+    <div class="controls"><button class="big-btn" id="newGameBtn">🔄 New Game</button></div>
   </div>
 
 <script>
@@ -2005,8 +2005,13 @@
   const createGame = () => hostGame({ mode: selectedMode, boardSetup: selectedBoard, fog: selectedFog, guardrails: selectedGuard });
   startBtn.addEventListener('click', createGame);
   newGameBtn.addEventListener('click', () => {
-    if (room && room.players.size > 0 && !confirm('Start a new game? Everyone in this game will be sent back to the join screen.')) return;
-    createGame();
+    // End this game and go back to the setup menu so the mode/options can be changed.
+    if (room && room.players.size > 0 && !confirm('End this game and set up a new one? Everyone in this game will be sent back to the join screen.')) return;
+    endHostedGame();
+    setBanner('connected', '');
+    setHostButtonsEnabled(true);
+    pageSubtitle.textContent = 'teacher dashboard';
+    showOnly(setupCard);
   });
   pauseBtn.addEventListener('click', () => netSend({ type: 'toggle_pause' }));
 </script>
