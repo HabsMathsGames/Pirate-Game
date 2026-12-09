@@ -172,24 +172,33 @@
   .score-chip .num { font-size: 1.4rem; color: var(--gold-bright); display: block; }
   .score-chip .lbl { font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: rgba(232,220,192,0.7); }
 
-  .board-and-key { display: flex; gap: 28px; align-items: flex-start; justify-content: center; flex-wrap: wrap-reverse; width: 100%; }
+  /* Board first, key beside it at the same height (or below it on narrow screens). */
+  .board-and-key { display: flex; gap: 28px; align-items: stretch; justify-content: center; flex-wrap: wrap; width: 100%; }
   .board-area { display: flex; justify-content: center; overflow-x: auto; }
 
   .key-panel {
     background: var(--parchment); color: var(--ink); border-radius: 4px; padding: 16px 18px;
     min-width: 210px; max-width: 240px;
     box-shadow: 0 8px 20px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(90,59,38,0.3);
+    display: flex; flex-direction: column;
+  }
+  /* Beside the board the key stretches to the board's height and spreads its rows out. */
+  #keyList { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+  #keyList .key-row { margin-bottom: 0; }
+  @media (max-width: 860px) {
+    .key-panel { max-width: 560px; width: 100%; }
+    #keyList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
   }
   .key-panel h3 { font-family: var(--font-display); font-size: 1.2rem; color: var(--wax); margin: 0 0 10px; }
   .key-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 9px; font-size: 0.82rem; line-height: 1.3; }
   .key-row .key-icon { font-size: 1.15rem; flex-shrink: 0; width: 1.4em; text-align: center; }
 
-  .coord-grid { display: grid; gap: 10px; perspective: 1000px; }
+  .coord-grid { display: grid; gap: 10px; perspective: 1000px; --tile: clamp(46px, calc((100vw - 100px) / 6.6), 80px); }
   .axis-label { display: flex; align-items: center; justify-content: center; font-family: var(--font-utility); color: var(--gold-bright); font-size: 0.85rem; }
   .axis-corner { visibility: hidden; }
 
   .tile {
-    width: 100%; aspect-ratio: 1 / 1; max-width: 110px; min-width: 54px;
+    width: var(--tile); aspect-ratio: 1 / 1;
     position: relative; cursor: pointer;
     transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(.2,.8,.2,1);
   }
@@ -207,7 +216,29 @@
   .tile-back.points .points-num { font-family: var(--font-utility); font-weight: 700; color: var(--wax); font-size: clamp(0.6rem, 2.6vw, 1rem); line-height: 1; white-space: nowrap; }
   .tile-back .by-tag { font-family: var(--font-utility); font-size: 0.5rem; color: rgba(42,36,25,0.55); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
-  .toast { font-family: var(--font-utility); font-size: 0.8rem; color: var(--gold-bright); margin-top: 18px; min-height: 1.2em; text-align: center; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; max-width: min(92vw, 460px); font-family: var(--font-utility); font-size: 0.9rem; color: var(--parchment); background: var(--sea-deep); border: 1px solid var(--gold); border-radius: 8px; padding: 10px 16px; text-align: center; box-shadow: 0 10px 24px rgba(0,0,0,0.5); margin: 0; }
+  .toast:empty { display: none; }
+  .toast.error { background: var(--wax); border-color: #e8a0a0; color: #fff; }
+  .tile.wrong .tile-front { box-shadow: inset 0 0 0 3px #e05050, 0 6px 12px rgba(0,0,0,0.4); }
+  .tile.wrong { animation: shake 0.4s; }
+  @keyframes shake { 0%,100% { translate: 0; } 20%,60% { translate: -6px 0; } 40%,80% { translate: 6px 0; } }
+  @media (prefers-reduced-motion: reduce) { .tile.wrong { animation: none; } }
+  .rules-note { font-family: var(--font-utility); font-size: 0.8rem; color: rgba(232,220,192,0.85); text-align: center; margin: -6px 0 14px; }
+  .rules-note:empty { display: none; }
+
+  /* teacher: options + call-a-square picker */
+  .mode-btn.toggle .mode-title::after { content: ' — off'; font-family: var(--font-utility); font-size: 0.75rem; color: #8a7a55; }
+  .mode-btn.toggle.selected .mode-title::after { content: ' — on'; color: var(--wax); }
+  .option-toggles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 18px; }
+  .option-toggles .big-btn { font-size: 1rem; padding: 10px 18px; width: auto; flex: none; }
+  .call-status { font-family: var(--font-utility); font-size: 0.75rem; color: #5a4a30; margin: 0 0 10px; }
+  .call-grid { display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .call-grid .axis-label { color: #6b5a3a; font-size: 0.7rem; }
+  .call-cell { aspect-ratio: 1 / 1; min-height: 32px; border-radius: 4px; border: 1px solid #c7b184; background: #f3e8c9; font-family: var(--font-utility); font-size: 0.62rem; color: #6b5a3a; cursor: pointer; padding: 0; }
+  .call-cell:hover { border-color: var(--wax); }
+  .call-cell.called { background: #ddd0ae; color: #9a8a65; }
+  .call-cell.active { background: var(--wax); border-color: var(--wax); color: #fff; font-weight: bold; }
+  .call-clear { margin-top: 10px; font-family: var(--font-utility); font-size: 0.72rem; background: none; border: 1px solid #c7b184; border-radius: 4px; padding: 6px 10px; cursor: pointer; color: #5a4a30; }
 
   .pause-banner {
     font-family: var(--font-utility);
@@ -416,6 +447,7 @@
       </div>
     </div>
     <div id="playArea">
+    <p class="rules-note" id="rulesNote"></p>
     <p class="pause-banner hidden" id="pauseBanner">⏸ Paused by your teacher — hang tight!</p>
     <div class="scoreboard my-score-panel hidden" id="myScorePanel">
       <div class="score-chip"><span class="num" id="myScore">0</span><span class="lbl">Score</span></div>
@@ -475,6 +507,18 @@
       </button>
     </div>
 
+    <p class="picker-label">Options</p>
+    <div class="mode-picker">
+      <button class="mode-btn toggle" id="optFogBtn">
+        <span class="mode-title">🌫️ Fog</span>
+        <span class="mode-desc">On built boards, students can't see what's under their squares once they lock in. Off: each square shows a small reminder.</span>
+      </button>
+      <button class="mode-btn toggle" id="optGuardBtn">
+        <span class="mode-title">🚧 Guardrails</span>
+        <span class="mode-desc">You pick the called square on your dashboard, and students can only flip that one. A wrong square shows them an error.</span>
+      </button>
+    </div>
+
     <button class="action-btn" id="startBtn">⚓ Create New Game</button>
     <span class="back-link" id="backFromSetup">&larr; back</span>
   </div>
@@ -488,7 +532,11 @@
       Each student gets their own shuffled board. Call out a coordinate for everyone to flip — their results will show up below, grouped by that square.
     </p>
     <p class="ready-note hidden" id="readyNote"></p>
-    <button class="big-btn secondary" id="pauseBtn" style="margin-bottom: 18px;">⏸ Pause Flipping</button>
+    <button class="big-btn secondary" id="pauseBtn" style="margin-bottom: 12px;">⏸ Pause Flipping</button>
+    <div class="option-toggles">
+      <button class="big-btn secondary" id="fogToggle">🌫️ Fog: off</button>
+      <button class="big-btn secondary" id="guardToggle">🚧 Guardrails: off</button>
+    </div>
     <div class="watch-scoreboard">
       <div class="watch-score-chip"><span class="num" id="wFlipCount">0</span><span class="lbl">Total Flips</span></div>
       <div class="watch-score-chip"><span class="num" id="wPlayerCount">0</span><span class="lbl">Players</span></div>
@@ -496,6 +544,12 @@
     </div>
     <div class="layout">
       <div class="side-col">
+        <div class="panel hidden" id="callPanel">
+          <h3>Call a square</h3>
+          <p class="call-status" id="callStatus"></p>
+          <div class="call-grid" id="callGrid"></div>
+          <button class="call-clear" id="callClear">Clear the called square</button>
+        </div>
         <div class="panel">
           <h3>Players</h3>
           <div class="players-list" id="playersList"><span class="empty-note">Waiting for students to join…</span></div>
@@ -708,6 +762,8 @@
   let studentRevealed = new Map();
   let studentPaused = false;
   let studentBoardSetup = 'random';
+  let studentFog = false;
+  let studentGuardrails = false;
 
   const joinBtn = document.getElementById('joinBtn');
   const errorMsg = document.getElementById('errorMsg');
@@ -730,8 +786,8 @@
 
   function buildStudentBoard() {
     gridEl.innerHTML = '';
-    gridEl.style.gridTemplateColumns = `auto repeat(${GRID_COLS}, 1fr)`;
-    gridEl.style.gridTemplateRows = `repeat(${GRID_COLS}, 1fr) auto`;
+    gridEl.style.gridTemplateColumns = `auto repeat(${GRID_COLS}, var(--tile))`;
+    gridEl.style.gridTemplateRows = `repeat(${GRID_COLS}, var(--tile)) auto`;
 
     for (let row = 0; row < GRID_COLS; row++) {
       const y = GRID_COLS - 1 - row;
@@ -746,11 +802,8 @@
         tile.className = 'tile';
         tile.dataset.index = index;
         tile.setAttribute('aria-label', `Hidden square at coordinate ${x}, ${y}`);
-        // On a board the student built, show a small reminder of what's underneath.
-        const peekText = studentBoardSetup === 'build' ? studentSquares[index] : null;
-        const peek = peekText ? `<span class="peek">${isPointsSquare(peekText) ? pointsValue(peekText) : iconFor(peekText)}</span>` : '';
         tile.innerHTML = `
-          <span class="tile-face tile-front">${peek}<span class="x-mark">X</span></span>
+          <span class="tile-face tile-front"><span class="peek"></span><span class="x-mark">X</span></span>
           <span class="tile-face tile-back"></span>
         `;
         tile.addEventListener('click', () => claimSquare(index, tile));
@@ -767,6 +820,23 @@
       label.textContent = x;
       gridEl.appendChild(label);
     }
+    updatePeeks();
+  }
+
+  // On a board the student built, each hidden square shows a small reminder of
+  // what's underneath, unless the teacher has turned Fog on.
+  function updatePeeks() {
+    const show = studentBoardSetup === 'build' && !studentFog;
+    gridEl.querySelectorAll('.tile').forEach(tile => {
+      const t = studentSquares[+tile.dataset.index];
+      tile.querySelector('.peek').textContent = show && t ? (isPointsSquare(t) ? pointsValue(t) : iconFor(t)) : '';
+    });
+  }
+
+  function renderRulesNote() {
+    document.getElementById('rulesNote').textContent = studentGuardrails
+      ? '🚧 Guardrails are on: flip only the square your teacher calls.'
+      : '';
   }
 
   function applyStudentReveal(index) {
@@ -792,9 +862,10 @@
     document.getElementById('pauseBanner').classList.toggle('hidden', !paused);
   }
 
-  function showToast(msg) {
+  function showToast(msg, isError) {
     toastEl.textContent = msg;
-    if (msg) setTimeout(() => { if (toastEl.textContent === msg) toastEl.textContent = ''; }, 3000);
+    toastEl.classList.toggle('error', !!isError);
+    if (msg) setTimeout(() => { if (toastEl.textContent === msg) toastEl.textContent = ''; }, isError ? 4000 : 3000);
   }
 
   function renderMyScore(score, bank, shields, mirrors) {
@@ -835,6 +906,9 @@
     joined(data) {
       studentRevealed = new Map();
       studentBoardSetup = data.boardSetup || 'random';
+      studentFog = !!data.fog;
+      studentGuardrails = !!data.guardrails;
+      renderRulesNote();
 
       document.getElementById('playerLabel').textContent = data.name;
       document.getElementById('codeLabel').textContent = data.code;
@@ -885,8 +959,27 @@
       setStudentPaused(!!data.paused);
     },
     flip_rejected(data) {
+      const tile = gridEl.querySelector(`.tile[data-index="${data.index}"]`);
+      if (tile && !tile.classList.contains('flipped')) tile.classList.remove('taken');
       if (data.reason === 'paused') showToast('Flipping is paused right now.');
       if (data.reason === 'not_ready') showToast('Lock in your map first.');
+      if (data.reason === 'no_call') showToast('✋ Wait for your teacher to call a square first.', true);
+      if (data.reason === 'wrong_square') {
+        const { x, y } = indexToCoord(data.index);
+        showToast(`✋ Wrong square! You picked (${x}, ${y}). Flip only the square your teacher called.`, true);
+        if (tile) {
+          tile.classList.remove('wrong');
+          void tile.offsetWidth; // restart the shake
+          tile.classList.add('wrong');
+          setTimeout(() => tile.classList.remove('wrong'), 1200);
+        }
+      }
+    },
+    options(data) {
+      studentFog = !!data.fog;
+      studentGuardrails = !!data.guardrails;
+      updatePeeks();
+      renderRulesNote();
     },
     game_ended() {
       studentSquares = [];
@@ -1173,6 +1266,11 @@
   let teacherFlipCount = 0;
   let currentMode = 'manual';
   let currentBoardSetup = 'random';
+  let teacherFog = false;
+  let teacherGuardrails = false;
+  let activeIndex = null;          // the square the teacher has called (guardrails)
+  let calledSquares = new Set();   // every square called so far this game
+  let activeFlippers = new Set();  // students who have flipped the called square
 
   const startBtn = document.getElementById('startBtn');
   const newGameBtn = document.getElementById('newGameBtn');
@@ -1235,6 +1333,66 @@
         : `<span class="player-chip building" title="Still building their board">🛠️ ${esc(p.name)}</span>`;
     }).join('');
   }
+
+  // ---------------- options + call-a-square (guardrails) ----------------
+  const fogToggle = document.getElementById('fogToggle');
+  const guardToggle = document.getElementById('guardToggle');
+  const callPanel = document.getElementById('callPanel');
+  const callGridEl = document.getElementById('callGrid');
+
+  function renderOptions() {
+    fogToggle.textContent = `🌫️ Fog: ${teacherFog ? 'on' : 'off'}`;
+    fogToggle.classList.toggle('secondary', !teacherFog);
+    fogToggle.title = currentBoardSetup === 'build'
+      ? 'Hide the reminders of what is under each square on students\' boards'
+      : 'Only changes anything in games where students build their own boards';
+    guardToggle.textContent = `🚧 Guardrails: ${teacherGuardrails ? 'on' : 'off'}`;
+    guardToggle.classList.toggle('secondary', !teacherGuardrails);
+    callPanel.classList.toggle('hidden', !teacherGuardrails);
+    renderCallGrid();
+  }
+
+  function buildCallGrid() {
+    let html = '';
+    for (let row = 0; row < GRID_COLS; row++) {
+      html += `<div class="axis-label">${GRID_COLS - 1 - row}</div>`;
+      for (let x = 0; x < GRID_COLS; x++) {
+        const i = row * GRID_COLS + x;
+        const { y } = indexToCoord(i);
+        html += `<button class="call-cell" data-index="${i}" aria-label="Call square ${x}, ${y}">${x},${y}</button>`;
+      }
+    }
+    html += `<div class="axis-label"></div>`;
+    for (let x = 0; x < GRID_COLS; x++) html += `<div class="axis-label">${x}</div>`;
+    callGridEl.innerHTML = html;
+  }
+
+  function renderCallGrid() {
+    callGridEl.querySelectorAll('.call-cell').forEach(c => {
+      const i = +c.dataset.index;
+      c.classList.toggle('active', i === activeIndex);
+      c.classList.toggle('called', i !== activeIndex && calledSquares.has(i));
+    });
+    const status = document.getElementById('callStatus');
+    if (activeIndex === null) {
+      status.textContent = 'No square called yet. Students can\'t flip until you pick one.';
+    } else {
+      const { x, y } = indexToCoord(activeIndex);
+      const ready = [...teacherPlayers.values()].filter(p => p.ready).length;
+      status.textContent = `Called (${x}, ${y}) · flipped by ${activeFlippers.size} of ${ready}`;
+    }
+  }
+
+  callGridEl.addEventListener('click', e => {
+    const c = e.target.closest('.call-cell');
+    if (!c) return;
+    const i = +c.dataset.index;
+    wsSend({ type: 'set_active_square', index: i === activeIndex ? null : i });
+  });
+  document.getElementById('callClear').addEventListener('click', () => wsSend({ type: 'set_active_square', index: null }));
+  fogToggle.addEventListener('click', () => wsSend({ type: 'set_options', fog: !teacherFog }));
+  guardToggle.addEventListener('click', () => wsSend({ type: 'set_options', guardrails: !teacherGuardrails }));
+  buildCallGrid();
 
   // Build games: how many students have locked in their boards.
   function renderReady() {
@@ -1320,6 +1478,12 @@
       teacherFlipCount = 0;
       currentMode = data.mode;
       currentBoardSetup = data.boardSetup || 'random';
+      teacherFog = !!data.fog;
+      teacherGuardrails = !!data.guardrails;
+      activeIndex = data.activeIndex ?? null;
+      calledSquares = new Set();
+      activeFlippers = new Set();
+      renderOptions();
 
       document.getElementById('dashHint').textContent = currentBoardSetup === 'build'
         ? 'Students are building their own boards. Flipping stays paused until you start it — watch below to see who has locked in. Then call out a coordinate for everyone to flip.'
@@ -1337,6 +1501,7 @@
     student_revealed(data) {
       teacherFlipCount++;
       if (teacherFlipCount === 1) setPauseButton(teacherPaused);
+      if (data.index === activeIndex) { activeFlippers.add(data.playerId); renderCallGrid(); }
       addHistoryEntry(data.x, data.y, data.name, data.text, data.ts);
       renderActivityFeed();
       updateWatchScoreboard();
@@ -1368,10 +1533,22 @@
       renderScoreboard();
       renderPlayers();
       renderReady();
+      renderCallGrid();
     },
     pause_state(data) {
       setPauseButton(!!data.paused);
       renderReady();
+    },
+    options(data) {
+      teacherFog = !!data.fog;
+      teacherGuardrails = !!data.guardrails;
+      renderOptions();
+    },
+    active_square(data) {
+      activeIndex = data.index;
+      if (activeIndex !== null) calledSquares.add(activeIndex);
+      activeFlippers = new Set();
+      renderCallGrid();
     }
   };
 
@@ -1386,6 +1563,13 @@
     });
   });
 
+  let selectedFog = false;
+  let selectedGuard = false;
+  const optFogBtn = document.getElementById('optFogBtn');
+  const optGuardBtn = document.getElementById('optGuardBtn');
+  optFogBtn.addEventListener('click', () => { selectedFog = !selectedFog; optFogBtn.classList.toggle('selected', selectedFog); });
+  optGuardBtn.addEventListener('click', () => { selectedGuard = !selectedGuard; optGuardBtn.classList.toggle('selected', selectedGuard); });
+
   let selectedBoard = 'random';
   const boardRandomBtn = document.getElementById('boardRandomBtn');
   const boardBuildBtn = document.getElementById('boardBuildBtn');
@@ -1397,8 +1581,8 @@
     });
   });
 
-  startBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode, boardSetup: selectedBoard }));
-  newGameBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode, boardSetup: selectedBoard }));
+  startBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode, boardSetup: selectedBoard, fog: selectedFog, guardrails: selectedGuard }));
+  newGameBtn.addEventListener('click', () => wsSend({ type: 'create_game', mode: selectedMode, boardSetup: selectedBoard, fog: selectedFog, guardrails: selectedGuard }));
   pauseBtn.addEventListener('click', () => wsSend({ type: 'toggle_pause' }));
 </script>
 

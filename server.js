@@ -215,12 +215,20 @@ function handleMessage(ws, data) {
         sockets: new Set([ws]),
         paused: boardSetup === 'build',
         mode,
-        boardSetup
+        boardSetup,
+        // fog: students don't see the reminders of their own built layout.
+        // guardrails: students can only flip the square the teacher has called.
+        fog: !!data.fog,
+        guardrails: !!data.guardrails,
+        activeIndex: null
       };
       rooms.set(code, room);
       ws.roomCode = code;
       ws.role = 'teacher';
-      send(ws, { type: 'game_created', code, mode, boardSetup, paused: room.paused });
+      send(ws, {
+        type: 'game_created', code, mode, boardSetup, paused: room.paused,
+        fog: room.fog, guardrails: room.guardrails, activeIndex: room.activeIndex
+      });
       break;
     }
 
@@ -252,6 +260,8 @@ function handleMessage(ws, data) {
         type: 'joined', code: data.code, squares, name,
         paused: room.paused, mode: room.mode,
         boardSetup: room.boardSetup,
+        fog: room.fog,
+        guardrails: room.guardrails,
         pieces: building ? SQUARES : undefined,
         score: 0, bank: 0, shields: 0, mirrors: 0
       });
@@ -284,19 +294,31 @@ function handleMessage(ws, data) {
     case 'flip_square': {
       const room = rooms.get(ws.roomCode);
       if (!room || ws.role !== 'student') return;
+      const idx = data.index;
       if (room.paused) {
-        send(ws, { type: 'flip_rejected', reason: 'paused' });
+        send(ws, { type: 'flip_rejected', reason: 'paused', index: idx });
         return;
       }
       const player = room.players.get(ws.playerId);
       if (!player) return;
       if (!player.squares) {
-        send(ws, { type: 'flip_rejected', reason: 'not_ready' });
+        send(ws, { type: 'flip_rejected', reason: 'not_ready', index: idx });
         return;
       }
 
-      const idx = data.index;
       if (typeof idx !== 'number' || idx < 0 || idx >= player.squares.length) return;
+
+      // Guardrails: only the square the teacher has called can be flipped.
+      if (room.guardrails && !player.revealed.has(idx)) {
+        if (room.activeIndex === null) {
+          send(ws, { type: 'flip_rejected', reason: 'no_call', index: idx });
+          return;
+        }
+        if (idx !== room.activeIndex) {
+          send(ws, { type: 'flip_rejected', reason: 'wrong_square', index: idx });
+          return;
+        }
+      }
 
       if (player.revealed.has(idx)) {
         // Same student re-clicking their own already-flipped square — just
@@ -344,6 +366,30 @@ function handleMessage(ws, data) {
       for (const s of room.sockets) {
         send(s, { type: 'pause_state', paused: room.paused });
       }
+      break;
+    }
+
+    case 'set_options': {
+      // Teacher turns Fog / Guardrails on or off during a game.
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher') return;
+      if (typeof data.fog === 'boolean') room.fog = data.fog;
+      if (typeof data.guardrails === 'boolean') room.guardrails = data.guardrails;
+      for (const s of room.sockets) {
+        send(s, { type: 'options', fog: room.fog, guardrails: room.guardrails });
+      }
+      break;
+    }
+
+    case 'set_active_square': {
+      // Teacher calls a square. Only teachers are told which one it is, so
+      // students still have to listen for the coordinate.
+      const room = rooms.get(ws.roomCode);
+      if (!room || ws.role !== 'teacher') return;
+      const idx = data.index;
+      if (idx !== null && (typeof idx !== 'number' || idx < 0 || idx >= SQUARES.length)) return;
+      room.activeIndex = idx;
+      broadcastToTeachers(room, { type: 'active_square', index: idx });
       break;
     }
 
