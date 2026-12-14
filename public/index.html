@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>X Marks the Spot</title>
-<!-- PeerJS 1.5.4 (MIT), kept in this repo so school web filters that block CDNs can't stop the game loading. -->
-<script src="vendor/peerjs.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Pirata+One&family=IM+Fell+English:ital@0;1&family=Special+Elite&display=swap');
 
@@ -391,7 +389,7 @@
 </head>
 <body>
 
-  <p class="conn-banner status-connected" id="connBanner"></p>
+  <p class="conn-banner" id="connBanner">connecting…</p>
 
   <h1 class="title">☠ X Marks the Spot ☠</h1>
   <p class="subtitle" id="pageSubtitle">a points-battle game for the classroom</p>
@@ -530,7 +528,7 @@
 
   <div class="dashboard hidden" id="dashboard">
     <div class="code-banner">
-      <div class="lbl">Game code — give this to your class (keep this tab open: it runs the game)</div>
+      <div class="lbl">Game code — give this to your class</div>
       <div class="code" id="codeDisplay"></div>
     </div>
     <p class="hint" id="dashHint" style="max-width: 480px; text-align: center; color: rgba(232,220,192,0.7); font-family: var(--font-utility); font-size: 0.8rem; margin-bottom: 18px;">
@@ -625,20 +623,17 @@
   }
 
   // ============================================================
-  // NETWORKING (PeerJS)
-  // There is no game server: the teacher's browser *is* the server. It opens a
-  // PeerJS peer whose id is built from the game code, and every student connects
-  // straight to it. The host holds all game state and decides what each message
-  // is allowed to do — students can only join, lock in a board and flip squares.
-  // PeerJS's free public broker is only used to introduce peers to each other.
+  // NETWORKING
+  // One WebSocket to the game server (server.js), which holds every game and
+  // decides what each message may do. Teachers and students both talk to it.
   // ============================================================
-  const PEER_PREFIX = 'x-marks-the-spot-game-';
-  const PEER_OPTIONS = { debug: 0 };
-  const JOIN_TIMEOUT_MS = 15000;
-
-  let peer = null;          // this browser's Peer (teacher: the host; student: a client)
-  let hostConn = null;      // student: the data connection to the teacher
-  let currentRole = null;   // 'teacher' | 'student'
+  const wsProtocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const wsUrl = wsProtocol + location.host;
+  let ws = null;
+  let wsReady = false;
+  let currentRole = null; // 'teacher' | 'student'
+  let reconnectAttempt = 0;
+  let reconnectTimer = null;
 
   const connBanner = document.getElementById('connBanner');
 
@@ -648,469 +643,111 @@
   }
 
   function setHostButtonsEnabled(enabled) {
-    ['startBtn', 'newGameBtn', 'pauseBtn'].forEach(id => {
+    ['startBtn', 'newGameBtn', 'joinBtn', 'pinSubmitBtn', 'pauseBtn'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.disabled = !enabled;
     });
   }
 
-  function peerAvailable() {
-    if (typeof Peer !== 'undefined') return true;
-    setBanner('error', 'Could not load the networking library (PeerJS). Check your internet connection and reload the page.');
-    return false;
-  }
+  // Which screen this page is on when the connection drops.
+  const isOnScreen = id => !document.getElementById(id).classList.contains('hidden');
 
-  // Teacher actions run against the local host engine; student actions go over
-  // the wire to the teacher's browser.
-  function netSend(obj) {
-    if (currentRole === 'teacher') {
-      if (!room) { setBanner('error', 'Your game isn’t open yet — wait a moment and try again.'); return false; }
-      hostHandle(teacherClient, obj);
-      return true;
+  function connectWS() {
+    // Opened by double-clicking the file: there is no server behind this page.
+    if (location.protocol === 'file:' || !location.host) {
+      setBanner('error', 'This page was opened as a file. Start the server (npm start) and open http://localhost:3000 instead.');
+      setHostButtonsEnabled(false);
+      return;
     }
-    if (hostConn && hostConn.open) {
-      try { hostConn.send(obj); return true; } catch (e) { /* fall through */ }
-    }
-    setBanner('error', 'Not connected to your teacher’s game.');
-    return false;
-  }
 
-  function destroyPeer(delayMs) {
-    const p = peer;
-    peer = null;
-    hostConn = null;
-    if (!p) return;
-    // A short delay lets final messages (e.g. game_ended) get out first.
-    if (delayMs) setTimeout(() => p.destroy(), delayMs);
-    else p.destroy();
-  }
-
-  // ---------------- teacher: open a game ----------------
-  function hostGame(settings, attempt = 0) {
-    if (!peerAvailable()) return;
-    endHostedGame();
+    setBanner('connecting', reconnectAttempt === 0 ? 'connecting…' : `reconnecting… (attempt ${reconnectAttempt})`);
     setHostButtonsEnabled(false);
-    setBanner('connecting', 'opening your game…');
 
-    const code = generateCode();
-    const p = new Peer(PEER_PREFIX + code, PEER_OPTIONS);
-    peer = p;
+    ws = new WebSocket(wsUrl);
 
-    p.on('open', () => {
-      if (peer !== p) return;
+    ws.onopen = () => {
+      wsReady = true;
+      startKeepAlive();
+      reconnectAttempt = 0;
       setBanner('connected', 'connected');
       setHostButtonsEnabled(true);
-      if (room && room.code === code) return; // re-opened after a broker reconnect
-      createRoom(code, settings);
-    });
-    p.on('connection', conn => {
-      if (peer !== p || !room) { conn.close(); return; }
-      acceptStudent(conn);
-    });
-    p.on('disconnected', () => {
-      // Lost the broker, not the students: existing connections keep working,
-      // but nobody new can join until we reconnect.
-      if (peer !== p || p.destroyed) return;
-      setBanner('error', 'Lost contact with the matchmaking service — reconnecting… Students already in the game can keep playing.');
-      setTimeout(() => { if (peer === p && !p.destroyed && p.disconnected) p.reconnect(); }, 2000);
-    });
-    p.on('error', err => {
-      if (peer !== p) return;
-      if (err.type === 'unavailable-id' && attempt < 5) {
-        destroyPeer();
-        hostGame(settings, attempt + 1); // code already in use somewhere — pick another
-        return;
+    };
+
+    ws.onclose = () => {
+      const wasReady = wsReady;
+      wsReady = false;
+      // The server forgets a connection's game when it drops, so put the
+      // person back where they can start again rather than leave a dead screen.
+      if (wasReady && currentRole === 'student' && isOnScreen('gameWrap')) {
+        resetStudentView('Lost the connection to the game. When it says connected again, join again (check the code with your teacher — it may have changed). You’ll start a new board.', true);
       }
-      if (err.type === 'peer-unavailable') return; // irrelevant to a host
-      setBanner('error', `Could not open the game (${err.type || 'error'}). Check your internet connection and try again.`);
-      setHostButtonsEnabled(true);
-    });
+      if (wasReady && currentRole === 'teacher' && isOnScreen('dashboard')) {
+        pageSubtitle.textContent = 'teacher dashboard';
+        showOnly(setupCard);
+      }
+      setHostButtonsEnabled(false);
+      setBanner('error', wasReady && currentRole
+        ? 'Lost the connection to the game server, so that game has ended. Reconnecting…'
+        : 'Can’t reach the game server — trying again… (if the game hasn’t been used for a while it can take up to a minute to wake up)');
+      reconnectAttempt++;
+      const delay = Math.min(1000 * reconnectAttempt, 8000);
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connectWS, delay);
+    };
+
+    ws.onerror = () => {
+      // onclose fires right after this and handles reconnecting
+    };
+
+    ws.onmessage = (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch (e) { return; }
+      if (currentRole === 'teacher' && teacherHandlers[data.type]) teacherHandlers[data.type](data);
+      if (currentRole === 'student' && studentHandlers[data.type]) studentHandlers[data.type](data);
+    };
   }
 
-  function endHostedGame() {
-    if (room) {
-      for (const c of room.students) c.send({ type: 'game_ended' });
-      room = null;
+  // Free hosting (e.g. Render) puts the server to sleep after about 15 minutes
+  // with no traffic, which would end every game. A tiny message every few
+  // minutes from each open page keeps it awake while anyone is connected.
+  let keepAliveTimer = null;
+  function startKeepAlive() {
+    clearInterval(keepAliveTimer);
+    keepAliveTimer = setInterval(() => {
+      if (wsReady && ws && ws.readyState === WebSocket.OPEN) ws.send('{"type":"ping"}');
+    }, 4 * 60 * 1000);
+  }
+
+  function netSend(obj) {
+    if (!wsReady || !ws || ws.readyState !== WebSocket.OPEN) {
+      setBanner('error', 'Not connected yet — please wait a moment and try again.');
+      return false;
     }
-    destroyPeer(500);
+    try {
+      ws.send(JSON.stringify(obj));
+      return true;
+    } catch (e) {
+      setBanner('error', 'Could not send — the connection may have dropped.');
+      return false;
+    }
   }
 
-  function acceptStudent(conn) {
-    const client = {
-      role: 'student',
-      room,
-      playerId: null,
-      playerName: null,
-      gone: false,
-      send(obj) { if (conn.open) { try { conn.send(obj); } catch (e) { /* closed */ } } }
-    };
-    conn.on('data', data => {
-      if (data && typeof data === 'object' && !Array.isArray(data)) hostHandle(client, data);
-    });
-    conn.on('close', () => hostDisconnect(client));
-    conn.on('error', () => hostDisconnect(client));
-  }
+  // Teacher: open a game (the server picks the code) or end the current one.
+  function hostGame(settings) { return netSend({ type: 'create_game', ...settings }); }
+  function endHostedGame() { netSend({ type: 'end_game' }); }
 
-  // ---------------- student: join a game ----------------
-  function connectToGame(code, name) {
-    if (!peerAvailable()) return false;
-    destroyPeer();
-    const p = new Peer(PEER_OPTIONS);
-    peer = p;
-    let joined = false;
-
-    const fail = (message) => {
-      if (peer !== p) return;
-      clearTimeout(timer);
-      destroyPeer();
-      studentHandlers.error({ message });
-    };
-    const timer = setTimeout(() => fail('Could not reach that game. Check the code with your teacher and try again.'), JOIN_TIMEOUT_MS);
-
-    p.on('open', () => {
-      if (peer !== p) return;
-      const conn = p.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
-      hostConn = conn;
-      conn.on('open', () => conn.send({ type: 'join_game', name }));
-      conn.on('data', data => {
-        if (peer !== p || !data || typeof data.type !== 'string') return;
-        if (data.type === 'joined') { joined = true; clearTimeout(timer); setBanner('connected', 'connected'); }
-        const h = studentHandlers[data.type];
-        if (h) h(data);
-      });
-      conn.on('close', () => {
-        if (peer !== p) return;
-        if (joined) lostHost();
-        else fail('Could not reach that game. Check the code with your teacher and try again.');
-      });
-    });
-    p.on('error', err => {
-      if (peer !== p) return;
-      if (err.type === 'peer-unavailable') fail('Game not found. Check the code with your teacher.');
-      else if (!joined) fail(`Could not connect (${err.type || 'error'}). Check your internet connection and try again.`);
-    });
-    // Once joined, the broker isn't needed any more, so a broker disconnect is harmless.
-    return true;
-  }
-
-  function lostHost() {
-    destroyPeer();
-    resetStudentView('Lost the connection to your teacher’s game. If it’s still running, join again with the same code.', true);
-  }
+  // Student: join a game by its code.
+  function connectToGame(code, name) { return netSend({ type: 'join_game', code, name }); }
 
   window.addEventListener('beforeunload', e => {
-    // Closing the teacher's tab ends the game for everyone.
-    if (currentRole === 'teacher' && room && room.players.size > 0) {
+    // Leaving the dashboard ends the game for everyone in it.
+    if (currentRole === 'teacher' && isOnScreen('dashboard') && teacherPlayers.size > 0) {
       e.preventDefault();
       e.returnValue = '';
     }
   });
-  window.addEventListener('pagehide', () => { if (peer) peer.destroy(); });
 
-  // ============================================================
-  // HOST ENGINE — runs only in the teacher's browser
-  // ============================================================
-  const SQUARES = [
-    "Rob someone's point",
-    "Attack a player, set their points to 0",
-    "Present, Give someone 1000 points",
-    "Present, Give someone 1000 points",
-    "Swap scores with someone",
-    "Swap scores with someone",
-    "Choose next square",
-    "Shield - Block a bad",
-    "Mirror - Reflect a bad",
-    "Bomb - Your score goes to 0",
-    "x2 - Double your score",
-    "Bank - Bank your score",
-    "5000 Points",
-    "3000 Points",
-    ...Array(7).fill("1000 Points"),
-    ...Array(13).fill("250 Points"),
-    "Q - Question from the Teacher, First answer gets a bonus!",
-    "Q - Question from the Teacher, First answer gets a bonus!"
-  ];
-  const TRANSFER_AMOUNT = 2000;
-
-  // What each side may ask the host to do. Anything else is ignored, so a
-  // student can't (for example) pause the game or change someone's score.
-  const STUDENT_ACTIONS = new Set(['join_game', 'commit_board', 'flip_square']);
-  const TEACHER_ACTIONS = new Set([
-    'toggle_pause', 'set_options', 'set_active_square', 'set_score_zero',
-    'adjust_score', 'swap_scores', 'clear_shield', 'clear_mirror'
-  ]);
-
-  // Every board holds exactly these pieces. In "build" mode a student's layout
-  // must use each of them once, so this sorted copy is used to check it.
-  const SORTED_PIECES = SQUARES.slice().sort();
-  function isValidBoard(arr) {
-    if (!Array.isArray(arr) || arr.length !== SQUARES.length) return false;
-    if (!arr.every(s => typeof s === 'string')) return false;
-    const sorted = arr.slice().sort();
-    return sorted.every((s, i) => s === SORTED_PIECES[i]);
-  }
-
-  function shuffle(arr) {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-
-  function generateCode() {
-    return String(Math.floor(10000000 + Math.random() * 90000000));
-  }
-
-  // Classifies a square for scoring. "points"/"bank"/"x2"/"bomb"/"shield"/
-  // "mirror" apply themselves to the flipping student. Everything else
-  // ("manual") needs the teacher to apply an effect via the scoreboard.
-  function classifySquare(text) {
-    if (isPointsSquare(text)) return { kind: 'points', amount: parseInt(pointsValue(text), 10) || 0 };
-    const t = text.toLowerCase();
-    if (t.includes('bank')) return { kind: 'bank' };
-    if (t.includes('x2') || t.includes('double')) return { kind: 'x2' };
-    if (t.includes('bomb')) return { kind: 'bomb' };
-    if (t.includes('shield')) return { kind: 'shield' };
-    if (t.includes('mirror')) return { kind: 'mirror' };
-    return { kind: 'manual' };
-  }
-
-  // room: { code, players: Map<id, player>, students: Set<client>, paused, mode, boardSetup, fog, guardrails, activeIndex }
-  let room = null;
-
-  // The teacher talks to the engine directly; its "messages" go straight to the dashboard.
-  const teacherClient = {
-    role: 'teacher',
-    send(obj) { const h = teacherHandlers[obj.type]; if (h) h(obj); }
-  };
-
-  function broadcast(obj) {
-    teacherClient.send(obj);
-    for (const c of room.students) c.send(obj);
-  }
-
-  function createRoom(code, settings) {
-    const boardSetup = settings.boardSetup === 'build' ? 'build' : 'random';
-    room = {
-      code,
-      players: new Map(),
-      students: new Set(),
-      // Build games start paused so nobody flips before the class is ready.
-      paused: boardSetup === 'build',
-      mode: settings.mode === 'automatic' ? 'automatic' : 'manual',
-      boardSetup,
-      // fog: students don't see the reminders of their own built layout.
-      // guardrails: students can only flip the square the teacher has called.
-      fog: !!settings.fog,
-      guardrails: !!settings.guardrails,
-      activeIndex: null
-    };
-    teacherClient.send({
-      type: 'game_created', code, mode: room.mode, boardSetup, paused: room.paused,
-      fog: room.fog, guardrails: room.guardrails, activeIndex: room.activeIndex
-    });
-  }
-
-  // Pushes a player's stats to the dashboard (always) and to that student
-  // (only in Automatic mode — in Manual mode students keep score by hand).
-  function sendPlayerUpdate(playerId) {
-    const player = room.players.get(playerId);
-    if (!player) return;
-    teacherClient.send({
-      type: 'player_update', playerId, name: player.name,
-      score: player.score, bank: player.bank, shields: player.shields, mirrors: player.mirrors,
-      ready: player.ready
-    });
-    if (room.mode !== 'automatic') return;
-    player.client.send({
-      type: 'score_update',
-      score: player.score, bank: player.bank, shields: player.shields, mirrors: player.mirrors
-    });
-  }
-
-  function hostHandle(client, data) {
-    if (!room || typeof data.type !== 'string') return;
-    if (client.role !== 'teacher' && (client.room !== room || client.gone)) return;
-    const allowed = client.role === 'teacher' ? TEACHER_ACTIONS : STUDENT_ACTIONS;
-    if (!allowed.has(data.type)) return;
-
-    // Student actions other than joining need a joined player.
-    const player = client.playerId ? room.players.get(client.playerId) : null;
-
-    switch (data.type) {
-
-      case 'join_game': {
-        if (client.playerId) return; // one player per connection
-        const raw = typeof data.name === 'string' ? data.name.trim() : '';
-        const name = (raw || 'Player').slice(0, 24);
-        const playerId = Math.random().toString(36).slice(2, 10);
-        // Each student gets their own independent board. In build mode it stays
-        // empty (null) until the student locks in their own layout.
-        const building = room.boardSetup === 'build';
-        const squares = building ? null : shuffle(SQUARES);
-
-        room.players.set(playerId, {
-          name, squares, revealed: new Map(), client,
-          score: 0, bank: 0, shields: 0, mirrors: 0,
-          ready: !building
-        });
-        room.students.add(client);
-        client.playerId = playerId;
-        client.playerName = name;
-
-        client.send({
-          type: 'joined', code: room.code, squares, name,
-          paused: room.paused, mode: room.mode, boardSetup: room.boardSetup,
-          fog: room.fog, guardrails: room.guardrails,
-          pieces: building ? SQUARES : undefined,
-          score: 0, bank: 0, shields: 0, mirrors: 0
-        });
-        teacherClient.send({
-          type: 'player_joined', name, playerId,
-          score: 0, bank: 0, shields: 0, mirrors: 0, ready: !building
-        });
-        break;
-      }
-
-      case 'commit_board': {
-        // A student in a build game locks in their layout. It can't be changed
-        // afterwards, so only a complete board with exactly the right pieces is accepted.
-        if (room.boardSetup !== 'build' || !player || player.ready) return;
-        if (!isValidBoard(data.squares)) {
-          client.send({ type: 'board_rejected', message: 'That board is missing pieces or has extras. Place every piece once.' });
-          return;
-        }
-        player.squares = data.squares.slice();
-        player.ready = true;
-        client.send({ type: 'board_locked', squares: player.squares });
-        sendPlayerUpdate(client.playerId);
-        break;
-      }
-
-      case 'flip_square': {
-        if (!player) return;
-        const idx = data.index;
-        if (room.paused) { client.send({ type: 'flip_rejected', reason: 'paused', index: idx }); return; }
-        if (!player.squares) { client.send({ type: 'flip_rejected', reason: 'not_ready', index: idx }); return; }
-        if (!Number.isInteger(idx) || idx < 0 || idx >= player.squares.length) return;
-
-        // Guardrails: only the square the teacher has called can be flipped.
-        if (room.guardrails && !player.revealed.has(idx)) {
-          if (room.activeIndex === null) { client.send({ type: 'flip_rejected', reason: 'no_call', index: idx }); return; }
-          if (idx !== room.activeIndex) { client.send({ type: 'flip_rejected', reason: 'wrong_square', index: idx }); return; }
-        }
-
-        if (player.revealed.has(idx)) {
-          // Re-clicking an already-flipped square just re-confirms it.
-          client.send({ type: 'revealed', index: idx, ts: player.revealed.get(idx).ts });
-          return;
-        }
-
-        const ts = Date.now();
-        player.revealed.set(idx, { ts });
-        client.send({ type: 'revealed', index: idx, ts });
-
-        const text = player.squares[idx];
-        const cls = classifySquare(text);
-        switch (cls.kind) {
-          case 'points': player.score += cls.amount; break;
-          case 'bank': player.bank += player.score; player.score = 0; break;
-          case 'x2': player.score *= 2; break;
-          case 'bomb': player.score = 0; break;
-          case 'shield': player.shields += 1; break;
-          case 'mirror': player.mirrors += 1; break;
-          default: break; // 'manual' squares need a teacher-applied effect
-        }
-        sendPlayerUpdate(client.playerId);
-
-        const { x, y } = indexToCoord(idx);
-        teacherClient.send({
-          type: 'student_revealed', name: player.name, playerId: client.playerId,
-          index: idx, x, y, text, ts
-        });
-        break;
-      }
-
-      case 'toggle_pause': {
-        room.paused = !room.paused;
-        broadcast({ type: 'pause_state', paused: room.paused });
-        break;
-      }
-
-      case 'set_options': {
-        if (typeof data.fog === 'boolean') room.fog = data.fog;
-        if (typeof data.guardrails === 'boolean') room.guardrails = data.guardrails;
-        broadcast({ type: 'options', fog: room.fog, guardrails: room.guardrails });
-        break;
-      }
-
-      case 'set_active_square': {
-        // Only the teacher is told which square is called, so students still
-        // have to listen for the coordinate.
-        const idx = data.index;
-        if (idx !== null && (!Number.isInteger(idx) || idx < 0 || idx >= SQUARES.length)) return;
-        room.activeIndex = idx;
-        teacherClient.send({ type: 'active_square', index: idx });
-        break;
-      }
-
-      case 'set_score_zero': {
-        const p = room.players.get(data.playerId);
-        if (!p) return;
-        p.score = 0;
-        sendPlayerUpdate(data.playerId);
-        break;
-      }
-
-      case 'adjust_score': {
-        const p = room.players.get(data.playerId);
-        if (!p) return;
-        const delta = data.amount === -TRANSFER_AMOUNT ? -TRANSFER_AMOUNT : TRANSFER_AMOUNT;
-        p.score = Math.max(0, p.score + delta);
-        sendPlayerUpdate(data.playerId);
-        break;
-      }
-
-      case 'swap_scores': {
-        const a = room.players.get(data.playerIdA);
-        const b = room.players.get(data.playerIdB);
-        if (!a || !b || data.playerIdA === data.playerIdB) return;
-        [a.score, b.score] = [b.score, a.score];
-        sendPlayerUpdate(data.playerIdA);
-        sendPlayerUpdate(data.playerIdB);
-        break;
-      }
-
-      case 'clear_shield': {
-        const p = room.players.get(data.playerId);
-        if (!p || p.shields <= 0) return;
-        p.shields -= 1;
-        sendPlayerUpdate(data.playerId);
-        break;
-      }
-
-      case 'clear_mirror': {
-        const p = room.players.get(data.playerId);
-        if (!p || p.mirrors <= 0) return;
-        p.mirrors -= 1;
-        sendPlayerUpdate(data.playerId);
-        break;
-      }
-    }
-  }
-
-  function hostDisconnect(client) {
-    if (client.gone) return;
-    client.gone = true;
-    const r = client.room;
-    r.students.delete(client);
-    if (client.playerId) {
-      r.players.delete(client.playerId);
-      if (r === room) teacherClient.send({ type: 'player_left', name: client.playerName, playerId: client.playerId });
-    }
-  }
+  connectWS();
 
   // ---------------- navigation ----------------
   const roleCard = document.getElementById('roleCard');
@@ -1156,7 +793,6 @@
   document.getElementById('pinSubmitBtn').addEventListener('click', submitPin);
   document.getElementById('pinInput').addEventListener('keydown', e => { if (e.key === 'Enter') submitPin(); });
   document.getElementById('backFromJoin').addEventListener('click', () => {
-    destroyPeer(); // cancel a join that's still connecting
     joinBtn.disabled = false;
     joinBtn.textContent = '⚓ Join Game';
     errorMsg.textContent = '';
@@ -1397,7 +1033,6 @@
       renderRulesNote();
     },
     game_ended() {
-      destroyPeer();
       resetStudentView('This game has ended — ask your teacher for the new code and join again.', false);
     }
   };
@@ -2013,10 +1648,8 @@
   startBtn.addEventListener('click', createGame);
   newGameBtn.addEventListener('click', () => {
     // End this game and go back to the setup menu so the mode/options can be changed.
-    if (room && room.players.size > 0 && !confirm('End this game and set up a new one? Everyone in this game will be sent back to the join screen.')) return;
+    if (teacherPlayers.size > 0 && !confirm('End this game and set up a new one? Everyone in this game will be sent back to the join screen.')) return;
     endHostedGame();
-    setBanner('connected', '');
-    setHostButtonsEnabled(true);
     pageSubtitle.textContent = 'teacher dashboard';
     showOnly(setupCard);
   });

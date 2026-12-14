@@ -1,0 +1,15 @@
+{
+  "name": "pirate-game-server",
+  "version": "1.0.0",
+  "description": "Realtime pirate treasure classroom game \u2014 teacher dashboard + student clients over WebSockets, no logins required.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.16.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
